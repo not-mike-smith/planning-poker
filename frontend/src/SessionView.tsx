@@ -1,11 +1,36 @@
-import { useState } from 'react';
-import { getOrCreateUserId } from './lib/identity.js';
+import { useEffect, useRef, useState } from 'react';
+import { getOrCreateUserId, getStoredDisplayName, setStoredDisplayName } from './lib/identity.js';
 import { useSessionSocket } from './lib/useSessionSocket.js';
 
 export function SessionView({ sessionId }: { sessionId: string }) {
   const [userId] = useState(getOrCreateUserId);
   const { status, state, error, send, leave } = useSessionSocket(sessionId, userId);
   const [displayNameDraft, setDisplayNameDraft] = useState<string | null>(null);
+
+  const me = state?.users.find((u) => u.userId === userId);
+  const myDisplayName = me?.displayName;
+  const autoRestoredRef = useRef(false);
+
+  // A session's User record is deleted on Leave (by design), but the display name is who you
+  // are, not a property of that one membership — restore it automatically rather than asking the
+  // user to retype it every time they rejoin.
+  useEffect(() => {
+    if (myDisplayName === undefined) {
+      return;
+    }
+    if (myDisplayName !== '') {
+      autoRestoredRef.current = false;
+      return;
+    }
+    if (autoRestoredRef.current) {
+      return;
+    }
+    const stored = getStoredDisplayName();
+    if (stored) {
+      autoRestoredRef.current = true;
+      send({ action: 'setDisplayName', displayName: stored });
+    }
+  }, [myDisplayName, send]);
 
   if (status === 'connecting' && !state) {
     return <p>Connecting…</p>;
@@ -19,7 +44,6 @@ export function SessionView({ sessionId }: { sessionId: string }) {
     return <p>This Poker Session has been closed by the Admin.</p>;
   }
 
-  const me = state.users.find((u) => u.userId === userId);
   const nameValue = displayNameDraft ?? me?.displayName ?? '';
 
   return (
@@ -32,6 +56,7 @@ export function SessionView({ sessionId }: { sessionId: string }) {
           e.preventDefault();
           if (nameValue.trim().length > 0) {
             send({ action: 'setDisplayName', displayName: nameValue });
+            setStoredDisplayName(nameValue);
             setDisplayNameDraft(null);
           }
         }}
