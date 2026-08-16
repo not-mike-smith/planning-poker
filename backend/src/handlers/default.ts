@@ -6,7 +6,7 @@ import { applyClientAction, InvalidActionError } from '../lib/applyAction.js';
 import { parseClientAction } from '../lib/parseAction.js';
 import { managementApiEndpoint } from '../lib/endpoint.js';
 import { sendToConnection } from '../lib/broadcast.js';
-import { publishSessionState } from '../lib/publish.js';
+import { publishSessionState, sendSessionStateToConnection } from '../lib/publish.js';
 import { getSession } from '../lib/sessionRepo.js';
 
 export async function handler(
@@ -42,6 +42,11 @@ export async function handler(
   const user = await getUser(sessionId, userId);
   if (!user) {
     await sendToConnection(connectionId, endpoint, { type: 'error', message: 'unknown user' });
+    return { statusCode: 200, body: 'ok' };
+  }
+
+  if (action.action === 'sync') {
+    await sendSessionStateToConnection(sessionId, connectionId, endpoint, now);
     return { statusCode: 200, body: 'ok' };
   }
 

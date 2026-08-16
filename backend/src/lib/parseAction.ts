@@ -10,6 +10,7 @@ export function parseClientAction(raw: unknown): ClientAction {
   switch (action) {
     case 'heartbeat':
     case 'leave':
+    case 'sync':
       return { action };
 
     case 'setDisplayName': {

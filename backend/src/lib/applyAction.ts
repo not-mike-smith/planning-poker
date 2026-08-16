@@ -3,7 +3,7 @@ import type { UserRecord } from './records.js';
 
 export const MAX_DISPLAY_NAME_LENGTH = 60;
 
-export type ApplicableAction = Exclude<ClientAction, { action: 'leave' }>;
+export type ApplicableAction = Exclude<ClientAction, { action: 'leave' } | { action: 'sync' }>;
 
 export interface ApplyActionResult {
   user: UserRecord;

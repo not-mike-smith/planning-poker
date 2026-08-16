@@ -43,6 +43,8 @@ export default [
         fetch: 'readonly',
         WebSocket: 'readonly',
         MessageEvent: 'readonly',
+        Blob: 'readonly',
+        TextDecoder: 'readonly',
       },
     },
   },

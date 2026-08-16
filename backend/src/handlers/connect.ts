@@ -38,7 +38,15 @@ export async function handler(
     await writeEvent(sessionId, { type: 'user_arrived', userId }, userId, now);
   }
 
-  await publishSessionState(sessionId, managementApiEndpoint(event.requestContext), now);
+  // Notify everyone already in the session; the newly-connecting client fetches its own initial
+  // state via a `sync` action once its socket reports 'open' (see publishSessionState's doc
+  // comment for why we can't reliably push to this connectionId from within $connect itself).
+  await publishSessionState(
+    sessionId,
+    managementApiEndpoint(event.requestContext),
+    now,
+    connectionId,
+  );
 
   return { statusCode: 200, body: 'connected' };
 }

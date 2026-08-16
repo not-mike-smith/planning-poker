@@ -6,7 +6,8 @@ export type ClientAction =
   | { action: 'setEstimating'; isEstimating: boolean }
   | { action: 'setFacilitator'; isFacilitator: boolean }
   | { action: 'leave' }
-  | { action: 'heartbeat' };
+  | { action: 'heartbeat' }
+  | { action: 'sync' };
 
 export type ClientActionType = ClientAction['action'];
 

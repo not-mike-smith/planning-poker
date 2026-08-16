@@ -29,25 +29,36 @@ export async function sendToConnection(
   );
 }
 
-/** Pushes `message` to every connection currently tracked for `sessionId`, pruning any that have gone away. */
+/**
+ * Pushes `message` to every connection currently tracked for `sessionId`, pruning any that have
+ * gone away. `excludeConnectionId` should be set to the connection that triggered this broadcast
+ * when it was created in the same Lambda invocation (e.g. `$connect`): API Gateway's Management
+ * API reliably throws `GoneException` for a connection while its own `$connect` invocation is
+ * still in flight, even though the connection is real — treating that as "this connection is
+ * dead" would prune a brand-new, healthy connection. The client for a freshly-created connection
+ * fetches its own initial state via a separate `sync` action instead (see EVENT-CONTRACT.md).
+ */
 export async function broadcastToSession(
   sessionId: string,
   endpoint: string,
   message: ServerMessage,
+  excludeConnectionId?: string,
 ): Promise<void> {
   const connectionIds = await listConnectionIds(sessionId);
   await Promise.all(
-    connectionIds.map(async (connectionId) => {
-      try {
-        await sendToConnection(connectionId, endpoint, message);
-      } catch (err) {
-        if (isGoneException(err)) {
-          await deleteConnection(sessionId, connectionId).catch(() => undefined);
-        } else {
-          throw err;
+    connectionIds
+      .filter((connectionId) => connectionId !== excludeConnectionId)
+      .map(async (connectionId) => {
+        try {
+          await sendToConnection(connectionId, endpoint, message);
+        } catch (err) {
+          if (isGoneException(err)) {
+            await deleteConnection(sessionId, connectionId).catch(() => undefined);
+          } else {
+            throw err;
+          }
         }
-      }
-    }),
+      }),
   );
 }
 

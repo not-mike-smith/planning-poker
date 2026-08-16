@@ -18,9 +18,19 @@ parsed and validated by `backend/src/lib/parseAction.ts`, applied by `backend/sr
 | `setFacilitator` | Assign/Unassign self Facilitator    | none (self-service, any role — see project-plan.md's "just be cool" authorization stance) |
 | `leave`          | Leave Poker Session                 | handled specially in the handler (deletes the User item rather than updating it)          |
 | `heartbeat`      | (infrastructure, not a workflow)    | refreshes `lastSeenAtMs`; never produces a domain event or a broadcast                    |
+| `sync`           | (infrastructure, not a workflow)    | sends current state to just the requesting connection; no event, no broadcast to others   |
 
 `$connect` (query params `sessionId`, `userId`) and `$disconnect` are their own Lambda
 integrations (`connect.ts` / `disconnect.ts`), not `ClientAction`s.
+
+**Why `sync` exists**: API Gateway's Management API reliably throws `GoneException` if a Lambda
+tries to `PostToConnection` a connectionId from within that same connection's own `$connect`
+invocation — the connection isn't deliverable yet at that instant, even though it's real. So
+`connect.ts` broadcasts the new-arrival state to everyone _except_ the connecting client, and the
+frontend sends `sync` itself immediately once its socket reports `open` (a separate, later Lambda
+invocation, by which point the connection is definitely usable). See the doc comment on
+`backend/src/lib/broadcast.ts#broadcastToSession` for the full explanation — this was found and
+fixed via live verification against the deployed stack, not by reading AWS docs.
 
 ## Domain events (`DomainEvent`, `packages/shared-types/src/events.ts`)
 

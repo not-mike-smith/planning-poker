@@ -19,6 +19,18 @@ interface UseSessionSocketResult {
 const INITIAL_BACKOFF_MS = 1000;
 const MAX_BACKOFF_MS = 30_000;
 
+type MessageEventDataSource = string | Blob | ArrayBuffer;
+
+function messageDataToText(data: MessageEventDataSource): Promise<string> {
+  if (typeof data === 'string') {
+    return Promise.resolve(data);
+  }
+  if (data instanceof Blob) {
+    return data.text();
+  }
+  return Promise.resolve(new TextDecoder().decode(data));
+}
+
 export function useSessionSocket(sessionId: string, userId: string): UseSessionSocketResult {
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
   const [state, setState] = useState<SessionStateDTO | null>(null);
@@ -55,18 +67,26 @@ export function useSessionSocket(sessionId: string, userId: string): UseSessionS
             setStatus('open');
             setError(null);
             backoffRef.current = INITIAL_BACKOFF_MS;
+            // The server can't reliably push this connection's own initial snapshot from within
+            // $connect (see backend/src/lib/broadcast.ts), so ask for it explicitly once open.
+            send({ action: 'sync' });
             heartbeatIntervalRef.current = window.setInterval(() => {
               send({ action: 'heartbeat' });
             }, HEARTBEAT_INTERVAL_MS);
           });
 
-          socket.addEventListener('message', (event: MessageEvent<string>) => {
-            const message = JSON.parse(event.data) as ServerMessage;
-            if (message.type === 'state') {
-              setState(message.state);
-            } else {
-              setError(message.message);
-            }
+          socket.addEventListener('message', (event: MessageEvent) => {
+            // API Gateway's Management API delivers PostToConnection payloads as a binary frame,
+            // not text, so event.data is a Blob here (or ArrayBuffer, depending on binaryType) —
+            // never assume it's already a string.
+            void messageDataToText(event.data as MessageEventDataSource).then((text) => {
+              const message = JSON.parse(text) as ServerMessage;
+              if (message.type === 'state') {
+                setState(message.state);
+              } else {
+                setError(message.message);
+              }
+            });
           });
 
           socket.addEventListener('close', () => {
