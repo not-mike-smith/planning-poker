@@ -3,7 +3,10 @@
   "compilerOptions": {
     "outDir": "dist",
     "rootDir": ".",
-    "types": ["node"]
+    "types": ["node"],
+    // aws-cdk-lib's own .d.ts output isn't exactOptionalPropertyTypes-clean; scoped off here
+    // rather than repo-wide since it's fighting a third-party library, not our code.
+    "exactOptionalPropertyTypes": false
   },
   "include": ["bin", "lib"]
 }

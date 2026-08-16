@@ -29,13 +29,21 @@ export default [
   {
     files: ['backend/**', 'infra/**', 'scripts/**'],
     languageOptions: {
-      globals: { console: 'readonly', process: 'readonly' },
+      globals: { console: 'readonly', process: 'readonly', Buffer: 'readonly' },
     },
   },
   {
     files: ['frontend/**'],
     languageOptions: {
-      globals: { console: 'readonly', document: 'readonly', window: 'readonly' },
+      globals: {
+        console: 'readonly',
+        document: 'readonly',
+        window: 'readonly',
+        crypto: 'readonly',
+        fetch: 'readonly',
+        WebSocket: 'readonly',
+        MessageEvent: 'readonly',
+      },
     },
   },
   prettier,

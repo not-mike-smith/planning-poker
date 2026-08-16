@@ -2,7 +2,8 @@
 
 lightweight planning poker site
 
-See [project-plan.md](project-plan.md) for the product spec and [DEPENDENCY-POLICY.md](DEPENDENCY-POLICY.md) for how dependencies are managed.
+See [project-plan.md](project-plan.md) for the product spec. Further docs: [DATA-MODEL.md](DATA-MODEL.md),
+[EVENT-CONTRACT.md](EVENT-CONTRACT.md), [SECURITY-NOTES.md](SECURITY-NOTES.md), [DEPENDENCY-POLICY.md](DEPENDENCY-POLICY.md).
 
 ## Development
 

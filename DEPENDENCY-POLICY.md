@@ -24,24 +24,25 @@ document exists so that review is fast and every dependency has a one-line reaso
 
 ## Current dependencies and why
 
-| Package                                                                                                           | Where                | Why                                                                                                                                                                                |
-| ----------------------------------------------------------------------------------------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `typescript`                                                                                                      | root                 | Language. Pinned to `6.0.3`, the newest version still supported by `@typescript-eslint` (which caps at `<6.1.0`); TypeScript 7 is newer but not yet supported by our lint tooling. |
-| `eslint`, `@eslint/js`, `@typescript-eslint/eslint-plugin`, `@typescript-eslint/parser`, `eslint-config-prettier` | root                 | Linting. Standard, widely-audited toolchain; `eslint-config-prettier` only turns off stylistic rules that conflict with Prettier, adds no rules of its own.                        |
-| `prettier`                                                                                                        | root                 | Formatting, so style isn't a matter of opinion in review.                                                                                                                          |
-| `aws-cdk-lib`, `constructs`                                                                                       | infra                | AWS's own IaC library — this _is_ the audit surface for what gets deployed, not an extra risk on top of it.                                                                        |
-| `aws-cdk`                                                                                                         | infra (dev)          | CLI to synth/diff/deploy the CDK app.                                                                                                                                              |
-| `tsx`                                                                                                             | infra, scripts (dev) | Runs TypeScript directly (CDK app entry point, admin CLI) without a build step. Chosen over `ts-node` for a smaller, more actively maintained dependency footprint.                |
-| `react`, `react-dom`                                                                                              | frontend             | The spec requires a React frontend.                                                                                                                                                |
-| `vite`, `@vitejs/plugin-react`                                                                                    | frontend (dev)       | Dev server + build. Chosen over Create React App (unmaintained) and Next.js (its SSR/routing machinery is unused — this is a static SPA hitting a WebSocket API).                  |
-| `@types/node`, `@types/react`, `@types/react-dom`                                                                 | various (dev)        | Type definitions only, no runtime code shipped.                                                                                                                                    |
+| Package                                                                                                           | Where                | Why                                                                                                                                                                                                                                          |
+| ----------------------------------------------------------------------------------------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `typescript`                                                                                                      | root                 | Language. Pinned to `6.0.3`, the newest version still supported by `@typescript-eslint` (which caps at `<6.1.0`); TypeScript 7 is newer but not yet supported by our lint tooling.                                                           |
+| `eslint`, `@eslint/js`, `@typescript-eslint/eslint-plugin`, `@typescript-eslint/parser`, `eslint-config-prettier` | root                 | Linting. Standard, widely-audited toolchain; `eslint-config-prettier` only turns off stylistic rules that conflict with Prettier, adds no rules of its own.                                                                                  |
+| `prettier`                                                                                                        | root                 | Formatting, so style isn't a matter of opinion in review.                                                                                                                                                                                    |
+| `aws-cdk-lib`, `constructs`                                                                                       | infra                | AWS's own IaC library — this _is_ the audit surface for what gets deployed, not an extra risk on top of it.                                                                                                                                  |
+| `aws-cdk`                                                                                                         | infra (dev)          | CLI to synth/diff/deploy the CDK app.                                                                                                                                                                                                        |
+| `esbuild`                                                                                                         | infra (dev)          | Used by CDK's `NodejsFunction` to bundle each Lambda handler. Bundled with `externalModules: []` so our exact pinned `@aws-sdk/*` versions ship in the deployed artifact rather than whatever version the Lambda runtime happens to provide. |
+| `tsx`                                                                                                             | infra, scripts (dev) | Runs TypeScript directly (CDK app entry point, admin CLI) without a build step. Chosen over `ts-node` for a smaller, more actively maintained dependency footprint.                                                                          |
+| `react`, `react-dom`                                                                                              | frontend             | The spec requires a React frontend.                                                                                                                                                                                                          |
+| `vite`, `@vitejs/plugin-react`                                                                                    | frontend (dev)       | Dev server + build. Chosen over Create React App (unmaintained) and Next.js (its SSR/routing machinery is unused — this is a static SPA hitting a WebSocket API).                                                                            |
+| `@aws-sdk/client-dynamodb`, `@aws-sdk/lib-dynamodb`                                                               | backend, scripts     | AWS's own SDK — DynamoDB reads/writes from the Lambda handlers and the admin CLI.                                                                                                                                                            |
+| `@aws-sdk/client-apigatewaymanagementapi`                                                                         | backend              | AWS's own SDK — pushes WebSocket messages to connected clients from Lambda (`PostToConnection`).                                                                                                                                             |
+| `@types/node`, `@types/react`, `@types/react-dom`, `@types/aws-lambda`                                            | various (dev)        | Type definitions only, no runtime code shipped. `@types/aws-lambda` types the WebSocket Lambda event/result shapes.                                                                                                                          |
 
-Dependencies expected to be added in later phases (not yet in the tree, listed here so the
-rationale is visible before they land): `@aws-sdk/client-dynamodb`, `@aws-sdk/lib-dynamodb`,
-`@aws-sdk/util-dynamodb`, `@aws-sdk/client-apigatewaymanagementapi` (Phase 1 — AWS's own SDK,
-needed to talk to DynamoDB and push WebSocket messages from Lambda; kept off the frontend
-entirely). `esbuild` may be added as a pinned devDependency if CDK's `NodejsFunction` bundling
-needs it available locally rather than via Docker.
+No dependency was needed for the WebSocket transport itself beyond the SDK packages above: the
+frontend uses the native browser `WebSocket` API (reconnect/backoff hand-rolled in
+`frontend/src/lib/useSessionSocket.ts`), and connection bookkeeping is plain DynamoDB items (see
+DATA-MODEL.md) rather than a separate connection-management library.
 
 ## Explicitly rejected, and why
 
@@ -49,7 +50,11 @@ needs it available locally rather than via Docker.
   dependency until a third route materializes.
 - **AWS AppSync / GraphQL client libraries** — heaviest dependency footprint of the realtime
   options considered, and duplicates the shared TypeScript event types in a second schema
-  language (GraphQL SDL) unless codegen tooling is also added. See `ARCHITECTURE.md`.
+  language (GraphQL SDL) unless codegen tooling is also added.
+- **API Gateway WebSocket L2 CDK constructs (`@aws-cdk/aws-apigatewayv2-integrations-alpha` etc.)**
+  — would pull in alpha-versioned CDK packages. `infra/lib/api-stack.ts` builds the WebSocket API
+  from `aws-cdk-lib`'s stable L1 `Cfn*` constructs instead, keeping the entire CDK dependency
+  surface to the one pinned `aws-cdk-lib` version.
 - **Nx / Turborepo** — their value (distributed build caching, large task graphs) isn't needed at
   this repo's size; plain npm workspaces (built into npm) is sufficient.
 - **Jest / Vitest** — Node's built-in `node:test` + `node:assert` cover this project's testing

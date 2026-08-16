@@ -1,3 +1,16 @@
+import { getSessionIdFromPath } from './lib/route.js';
+import { SessionView } from './SessionView.js';
+
 export function App() {
-  return <p>Planning Poker</p>;
+  const sessionId = getSessionIdFromPath(window.location.pathname);
+
+  if (!sessionId) {
+    return (
+      <p>
+        Planning Poker is accessed via a session link shared by your team's Facilitator or Admin.
+      </p>
+    );
+  }
+
+  return <SessionView sessionId={sessionId} />;
 }

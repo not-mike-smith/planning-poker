@@ -17,7 +17,7 @@
     "typecheck": "npm run build -w packages/shared-types && npm run typecheck --workspaces --if-present",
     "lint": "eslint .",
     "format": "prettier --check .",
-    "test": "npm run test --workspaces --if-present"
+    "test": "npm run build -w packages/shared-types && npm run test --workspaces --if-present"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
