@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseClientAction } from './parseAction.js';
-import { InvalidActionError } from './applyAction.js';
+import { InvalidActionError } from './errors.js';
 
 test('parses heartbeat and leave with no extra fields', () => {
   assert.deepEqual(parseClientAction({ action: 'heartbeat' }), { action: 'heartbeat' });

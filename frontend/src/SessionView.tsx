@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getOrCreateUserId, getStoredDisplayName, setStoredDisplayName } from './lib/identity.js';
 import { useSessionSocket } from './lib/useSessionSocket.js';
+import { TicketQueue } from './TicketQueue.js';
 
 export function SessionView({ sessionId }: { sessionId: string }) {
   const [userId] = useState(getOrCreateUserId);
@@ -107,6 +108,14 @@ export function SessionView({ sessionId }: { sessionId: string }) {
           </li>
         ))}
       </ul>
+
+      <TicketQueue
+        tickets={state.tickets}
+        estimatedFieldTypes={state.estimatedFieldTypes}
+        currentRound={state.currentRound}
+        isFacilitator={me?.isFacilitator ?? false}
+        send={send}
+      />
     </div>
   );
 }

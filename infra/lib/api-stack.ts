@@ -14,6 +14,7 @@ const WEBSOCKET_STAGE_NAME = 'prod';
 
 export interface ApiStackProps extends StackProps {
   dataTable: Table;
+  adminConfigTable: Table;
 }
 
 export class ApiStack extends Stack {
@@ -29,7 +30,10 @@ export class ApiStack extends Stack {
         runtime: Runtime.NODEJS_22_X,
         memorySize: 256,
         timeout: Duration.seconds(10),
-        environment: { DATA_TABLE_NAME: props.dataTable.tableName },
+        environment: {
+          DATA_TABLE_NAME: props.dataTable.tableName,
+          ADMIN_CONFIG_TABLE_NAME: props.adminConfigTable.tableName,
+        },
         // Bundle our exact pinned @aws-sdk versions rather than relying on whatever version the
         // Lambda runtime happens to ship, consistent with DEPENDENCY-POLICY.md.
         bundling: { minify: true, sourceMap: true, externalModules: [] },
@@ -42,6 +46,10 @@ export class ApiStack extends Stack {
 
     for (const fn of handlerFunctions) {
       props.dataTable.grantReadWriteData(fn);
+      // Read-only, per SECURITY-NOTES.md: the app can look up Estimated Field types/Cards but
+      // can never create or edit them — only the offline admin CLI can, with the admin's own
+      // AWS credentials.
+      props.adminConfigTable.grantReadData(fn);
     }
 
     const api = new apigwv2.CfnApi(this, 'WebSocketApi', {

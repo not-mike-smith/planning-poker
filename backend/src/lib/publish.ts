@@ -1,15 +1,34 @@
 import { broadcastToSession, sendToConnection } from './broadcast.js';
 import { getSession } from './sessionRepo.js';
 import { listUsers } from './userRepo.js';
+import { listTickets } from './ticketRepo.js';
+import { getRound, getTable } from './roundRepo.js';
+import { listFieldTypes } from './adminConfigRepo.js';
 import { buildSessionState } from './state.js';
 import type { SessionStateDTO } from '@planning-poker/shared-types';
 
 async function loadState(sessionId: string, nowMs: number): Promise<SessionStateDTO | undefined> {
-  const [session, users] = await Promise.all([getSession(sessionId), listUsers(sessionId)]);
+  const [session, users, tickets, fieldTypes, table] = await Promise.all([
+    getSession(sessionId),
+    listUsers(sessionId),
+    listTickets(sessionId),
+    listFieldTypes(),
+    getTable(sessionId),
+  ]);
   if (!session) {
     return undefined;
   }
-  return buildSessionState(session, users, nowMs);
+  const currentRound = table.currentRoundId
+    ? await getRound(sessionId, table.currentRoundId)
+    : undefined;
+  return buildSessionState({
+    session,
+    users,
+    tickets,
+    fieldTypes,
+    currentRound: currentRound ?? null,
+    nowMs,
+  });
 }
 
 /**

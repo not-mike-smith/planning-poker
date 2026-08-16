@@ -12,16 +12,43 @@ lives under `pk = SESSION#{sessionId}`. Every access pattern this app has is alr
 `sessionId` (it's in the URL), so **no GSIs exist or are needed**. Read/written only by the
 deployed Lambda handlers.
 
-| Item                      | pk                          | sk                                  | Notable attributes                                                                                                                              |
-| ------------------------- | --------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Session meta              | `SESSION#{sessionId}`       | `META`                              | `status` (`open`\|`closed`), `createdAt`                                                                                                        |
-| User                      | `SESSION#{sessionId}`       | `USER#{userId}`                     | `displayName`, `isEstimating`, `isFacilitator`, `lastSeenAtMs`, `ttl`                                                                           |
-| Connection                | `SESSION#{sessionId}`       | `CONN#{connectionId}`               | `userId`, `ttl` — one per open WebSocket connection; a user with two browser tabs open has two of these                                         |
-| Connection reverse-lookup | `CONNECTION#{connectionId}` | `META`                              | `sessionId`, `userId`, `ttl` — exists because API Gateway's `$disconnect` event only gives you the connectionId, not the session it belonged to |
-| Event log entry           | `SESSION#{sessionId}`       | `EVENT#{isoTimestamp}#{4-byte-hex}` | the `DomainEvent` payload (see EVENT-CONTRACT.md), plus `actorUserId`, `createdAt`                                                              |
+| Item                      | pk                          | sk                                  | Notable attributes                                                                                                                                                            |
+| ------------------------- | --------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Session meta              | `SESSION#{sessionId}`       | `META`                              | `status` (`open`\|`closed`), `createdAt`                                                                                                                                      |
+| User                      | `SESSION#{sessionId}`       | `USER#{userId}`                     | `displayName`, `isEstimating`, `isFacilitator`, `lastSeenAtMs`, `ttl`                                                                                                         |
+| Connection                | `SESSION#{sessionId}`       | `CONN#{connectionId}`               | `userId`, `ttl` — one per open WebSocket connection; a user with two browser tabs open has two of these                                                                       |
+| Connection reverse-lookup | `CONNECTION#{connectionId}` | `META`                              | `sessionId`, `userId`, `ttl` — exists because API Gateway's `$disconnect` event only gives you the connectionId, not the session it belonged to                               |
+| Event log entry           | `SESSION#{sessionId}`       | `EVENT#{isoTimestamp}#{4-byte-hex}` | the `DomainEvent` payload (see EVENT-CONTRACT.md), plus `actorUserId`, `createdAt`                                                                                            |
+| Ticket                    | `SESSION#{sessionId}`       | `TICKET#{ticketId}`                 | `title`, `sortOrder` (gap of 1000, see below), `assignments: [{assignmentId, estimatedFieldTypeId}]` — embedded, not normalized (a ticket has at most a handful)              |
+| Round                     | `SESSION#{sessionId}`       | `ROUND#{roundId}`                   | `ticketId`, `ticketTitle`, `estimatedFieldTypeId`, `estimatedFieldName`, `phase`, `createdAt` — `ticketTitle`/`estimatedFieldName` are **snapshotted** at creation, see below |
+| Table pointer             | `SESSION#{sessionId}`       | `TABLE`                             | `currentRoundId` (nullable) — enforces "at most one Round on the Table" by construction; defaults to `{currentRoundId: null}` if never written (`lib/roundRepo.ts#getTable`)  |
 
-Round/Ticket/Card items land here in later phases, following the same `pk = SESSION#{sessionId}`
-convention.
+### Why Round snapshots the Ticket title and field name
+
+A Round's `ticketTitle`/`estimatedFieldName` are copied from the Ticket/EstimatedFieldType at the
+moment `putRoundOnTable` creates it, rather than looked up live. The Ticket itself can be edited
+or deleted after its assignment becomes a Round (see below — the assignment is removed from the
+Ticket at that point anyway), and once Phase 3 makes Rounds carry real Card/results data, this
+same principle extends to snapshotting the Card Pool's values too. A Round should always be
+self-contained and readable on its own, independent of whatever the Ticket/Admin-config state
+looks like later.
+
+### Why "put on Table" removes the assignment from the Ticket (`round_dequeued`)
+
+Once a Ticket+EstimatedField assignment becomes a Round, it's no longer "waiting in the queue" —
+it's an active or historical Round. This is one-directional: there is no `round_requeued` event in
+project-plan.md's vocabulary, so `removeRoundFromTable` never puts the assignment back. If a
+Facilitator wants to re-estimate the same ticket/field, they use `addEstimatedField` again to
+create a fresh assignment. See `backend/src/lib/ticketActions.ts`.
+
+### sortOrder uses gaps, not fractional indexing
+
+New Tickets (and Cards, in the Admin config table) get `sortOrder = max(existing) + 1000`; moving
+one up/down swaps its `sortOrder` with its neighbor's (`@planning-poker/shared-types/sortOrder.ts`,
+shared by the backend and the admin CLI so both reorder the same way). This keeps single-item
+reorders to two `UpdateItem` calls with no renumbering, at the cost of eventually running out of
+gap on a list that's reordered thousands of times — acceptable at this app's scale, and simpler
+than a fractional-indexing library.
 
 ### TTL is a backstop, never a source of truth
 
@@ -44,15 +71,29 @@ A User can have multiple open connections (multiple tabs). Presence is a propert
 
 ## `PlanningPoker-AdminConfig`
 
-Estimated Field types and their Card Pools (added in Phase 2). Written only by the offline admin
-CLI, using the admin's own AWS credentials — the deployed application's Lambda role has no write
-grant on this table at all, so "only an Admin with real AWS access can change what's estimable"
-is an IAM-level guarantee, not just an app-level convention.
+Estimated Field types and their Card Pools, implemented in Phase 2. Written only by the offline
+admin CLI, using the admin's own AWS credentials — the deployed application's Lambda role has
+read-only access to this table (`grantReadData`, added in Phase 2) and no write grant at all, so
+"only an Admin with real AWS access can change what's estimable" is an IAM-level guarantee, not
+just an app-level convention.
+
+| Item                 | pk                                 | sk              | Notable attributes                           |
+| -------------------- | ---------------------------------- | --------------- | -------------------------------------------- |
+| Estimated Field type | `FIELDTYPE#{estimatedFieldTypeId}` | `META`          | `name`                                       |
+| Card                 | `FIELDTYPE#{estimatedFieldTypeId}` | `CARD#{cardId}` | `value` (number), `description`, `sortOrder` |
+
+The app only reads the field-type list today (Phase 2, for the assignment picker); it doesn't
+read Cards yet — that starts in Phase 3 when a Round becomes Active and Estimators need the
+actual Card Pool to choose from. `lib/adminConfigRepo.ts` uses a `Scan` with a `sk = META` filter
+to list field types rather than a GSI — deliberately simple, since this table holds at most a
+handful of field types and their cards, nowhere near enough volume to justify one.
 
 ## Reconnect model
 
-There is no delta/version-sync protocol. On every `$connect` (fresh connection or reconnect after
-a drop), the server pushes a full `SessionStateDTO` snapshot to that connection. This is
-deliberate: session state is small (a handful of users, tickets, and one active round), so "just
+There is no delta/version-sync protocol. On `$connect`, the server broadcasts the new state to
+everyone _except_ the connecting client (see EVENT-CONTRACT.md's explanation of the `sync`
+action); the connecting client requests its own full `SessionStateDTO` snapshot via `sync` once
+its socket reports open. This applies uniformly to a fresh join and a reconnect after a drop. This
+is deliberate: session state is small (a handful of users, tickets, and one round), so "just
 resend everything" is simpler and more robust than reconciling partial updates, and it means a
 client that missed messages while disconnected self-heals on reconnect with no special-casing.

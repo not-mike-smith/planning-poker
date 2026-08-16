@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyClientAction, InvalidActionError } from './applyAction.js';
+import { applyClientAction } from './applyAction.js';
+import { InvalidActionError } from './errors.js';
 import type { UserRecord } from './records.js';
 
 const baseUser: UserRecord = {

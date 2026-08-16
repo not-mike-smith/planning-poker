@@ -13,3 +13,11 @@ export function dataTableName(): string {
   }
   return name;
 }
+
+export function adminConfigTableName(): string {
+  const name = process.env.ADMIN_CONFIG_TABLE_NAME;
+  if (!name) {
+    throw new Error('ADMIN_CONFIG_TABLE_NAME environment variable is not set');
+  }
+  return name;
+}

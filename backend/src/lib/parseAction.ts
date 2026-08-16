@@ -1,5 +1,21 @@
 import type { ClientAction } from '@planning-poker/shared-types';
-import { InvalidActionError } from './applyAction.js';
+import { InvalidActionError } from './errors.js';
+
+function requireString(raw: object, field: string): string {
+  const value = (raw as Record<string, unknown>)[field];
+  if (typeof value !== 'string') {
+    throw new InvalidActionError(`${field} must be a string`);
+  }
+  return value;
+}
+
+function requireDirection(raw: object): 'up' | 'down' {
+  const value = (raw as Record<string, unknown>).direction;
+  if (value !== 'up' && value !== 'down') {
+    throw new InvalidActionError("direction must be 'up' or 'down'");
+  }
+  return value;
+}
 
 export function parseClientAction(raw: unknown): ClientAction {
   if (typeof raw !== 'object' || raw === null || !('action' in raw)) {
@@ -11,15 +27,11 @@ export function parseClientAction(raw: unknown): ClientAction {
     case 'heartbeat':
     case 'leave':
     case 'sync':
+    case 'removeRoundFromTable':
       return { action };
 
-    case 'setDisplayName': {
-      const displayName = (raw as { displayName?: unknown }).displayName;
-      if (typeof displayName !== 'string') {
-        throw new InvalidActionError('displayName must be a string');
-      }
-      return { action, displayName };
-    }
+    case 'setDisplayName':
+      return { action, displayName: requireString(raw, 'displayName') };
 
     case 'setEstimating': {
       const isEstimating = (raw as { isEstimating?: unknown }).isEstimating;
@@ -36,6 +48,36 @@ export function parseClientAction(raw: unknown): ClientAction {
       }
       return { action, isFacilitator };
     }
+
+    case 'addTicket':
+      return { action, title: requireString(raw, 'title') };
+
+    case 'removeTicket':
+      return { action, ticketId: requireString(raw, 'ticketId') };
+
+    case 'reorderTicket':
+      return { action, ticketId: requireString(raw, 'ticketId'), direction: requireDirection(raw) };
+
+    case 'addEstimatedField':
+      return {
+        action,
+        ticketId: requireString(raw, 'ticketId'),
+        estimatedFieldTypeId: requireString(raw, 'estimatedFieldTypeId'),
+      };
+
+    case 'removeEstimatedField':
+      return {
+        action,
+        ticketId: requireString(raw, 'ticketId'),
+        assignmentId: requireString(raw, 'assignmentId'),
+      };
+
+    case 'putRoundOnTable':
+      return {
+        action,
+        ticketId: requireString(raw, 'ticketId'),
+        assignmentId: requireString(raw, 'assignmentId'),
+      };
 
     default:
       throw new InvalidActionError(`unknown action: ${String(action)}`);

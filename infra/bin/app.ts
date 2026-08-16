@@ -12,6 +12,7 @@ const dataStack = new DataStack(app, 'PlanningPokerDataStack', {
 const apiStack = new ApiStack(app, 'PlanningPokerApiStack', {
   description: 'Planning Poker — WebSocket API + Lambda handlers',
   dataTable: dataStack.pokerDataTable,
+  adminConfigTable: dataStack.pokerAdminConfigTable,
 });
 
 new FrontendStack(app, 'PlanningPokerFrontendStack', {

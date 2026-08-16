@@ -1,13 +1,100 @@
 import type { APIGatewayProxyResultV2, APIGatewayProxyWebsocketEventV2 } from 'aws-lambda';
+import type { ClientAction, DomainEvent } from '@planning-poker/shared-types';
 import { getConnectionLookup } from '../lib/connectionRepo.js';
 import { deleteUser, getUser, putUser } from '../lib/userRepo.js';
 import { writeEvent } from '../lib/eventLogRepo.js';
-import { applyClientAction, InvalidActionError } from '../lib/applyAction.js';
+import { applyClientAction } from '../lib/applyAction.js';
+import { InvalidActionError } from '../lib/errors.js';
 import { parseClientAction } from '../lib/parseAction.js';
 import { managementApiEndpoint } from '../lib/endpoint.js';
 import { sendToConnection } from '../lib/broadcast.js';
 import { publishSessionState, sendSessionStateToConnection } from '../lib/publish.js';
 import { getSession } from '../lib/sessionRepo.js';
+import { requireFacilitator } from '../lib/requireFacilitator.js';
+import * as ticketActions from '../lib/ticketActions.js';
+import type { UserRecord } from '../lib/records.js';
+
+type DispatchableAction = Exclude<ClientAction, { action: 'leave' } | { action: 'sync' }>;
+
+interface DispatchContext {
+  sessionId: string;
+  user: UserRecord;
+  nowMs: number;
+}
+
+async function dispatchAction(
+  action: DispatchableAction,
+  ctx: DispatchContext,
+): Promise<DomainEvent[]> {
+  switch (action.action) {
+    case 'heartbeat':
+    case 'setDisplayName':
+    case 'setEstimating':
+    case 'setFacilitator': {
+      const { user: updated, event } = applyClientAction(ctx.user, action, ctx.nowMs);
+      await putUser(ctx.sessionId, updated);
+      return event ? [event] : [];
+    }
+
+    case 'addTicket':
+      requireFacilitator(ctx.user);
+      return [(await ticketActions.addTicket(ctx.sessionId, action.title)).event];
+
+    case 'removeTicket':
+      requireFacilitator(ctx.user);
+      return [(await ticketActions.removeTicket(ctx.sessionId, action.ticketId)).event];
+
+    case 'reorderTicket': {
+      requireFacilitator(ctx.user);
+      const result = await ticketActions.reorderTicket(
+        ctx.sessionId,
+        action.ticketId,
+        action.direction,
+      );
+      return result ? [result.event] : [];
+    }
+
+    case 'addEstimatedField':
+      requireFacilitator(ctx.user);
+      return [
+        (
+          await ticketActions.addEstimatedField(
+            ctx.sessionId,
+            action.ticketId,
+            action.estimatedFieldTypeId,
+          )
+        ).event,
+      ];
+
+    case 'removeEstimatedField':
+      requireFacilitator(ctx.user);
+      return [
+        (
+          await ticketActions.removeEstimatedField(
+            ctx.sessionId,
+            action.ticketId,
+            action.assignmentId,
+          )
+        ).event,
+      ];
+
+    case 'putRoundOnTable': {
+      requireFacilitator(ctx.user);
+      const nowIso = new Date(ctx.nowMs).toISOString();
+      const result = await ticketActions.putRoundOnTable(
+        ctx.sessionId,
+        action.ticketId,
+        action.assignmentId,
+        nowIso,
+      );
+      return result.events;
+    }
+
+    case 'removeRoundFromTable':
+      requireFacilitator(ctx.user);
+      return [(await ticketActions.removeRoundFromTable(ctx.sessionId)).event];
+  }
+}
 
 export async function handler(
   event: APIGatewayProxyWebsocketEventV2,
@@ -22,7 +109,7 @@ export async function handler(
   }
   const { sessionId, userId } = lookup;
 
-  let action;
+  let action: ClientAction;
   try {
     action = parseClientAction(JSON.parse(event.body ?? '{}'));
   } catch {
@@ -58,10 +145,11 @@ export async function handler(
   }
 
   try {
-    const { user: updated, event: domainEvent } = applyClientAction(user, action, now);
-    await putUser(sessionId, updated);
-    if (domainEvent) {
-      await writeEvent(sessionId, domainEvent, userId, now);
+    const events = await dispatchAction(action, { sessionId, user, nowMs: now });
+    if (events.length > 0) {
+      await Promise.all(
+        events.map((domainEvent) => writeEvent(sessionId, domainEvent, userId, now)),
+      );
       await publishSessionState(sessionId, endpoint, now);
     }
   } catch (err) {

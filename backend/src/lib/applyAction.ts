@@ -1,16 +1,26 @@
 import type { ClientAction, DomainEvent } from '@planning-poker/shared-types';
 import type { UserRecord } from './records.js';
+import { InvalidActionError } from './errors.js';
 
 export const MAX_DISPLAY_NAME_LENGTH = 60;
 
-export type ApplicableAction = Exclude<ClientAction, { action: 'leave' } | { action: 'sync' }>;
+type NonUserAction =
+  | { action: 'leave' }
+  | { action: 'sync' }
+  | { action: 'addTicket' }
+  | { action: 'removeTicket' }
+  | { action: 'reorderTicket' }
+  | { action: 'addEstimatedField' }
+  | { action: 'removeEstimatedField' }
+  | { action: 'putRoundOnTable' }
+  | { action: 'removeRoundFromTable' };
+
+export type ApplicableAction = Exclude<ClientAction, NonUserAction>;
 
 export interface ApplyActionResult {
   user: UserRecord;
   event: DomainEvent | null;
 }
-
-export class InvalidActionError extends Error {}
 
 export function applyClientAction(
   user: UserRecord,
