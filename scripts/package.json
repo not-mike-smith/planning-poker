@@ -1,0 +1,16 @@
+{
+  "name": "@planning-poker/scripts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "planning-poker-admin": "./src/cli.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "cli": "tsx src/cli.ts"
+  },
+  "devDependencies": {
+    "tsx": "4.23.12"
+  }
+}

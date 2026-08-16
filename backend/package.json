@@ -1,0 +1,14 @@
+{
+  "name": "@planning-poker/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsc -p tsconfig.json && node --test dist"
+  },
+  "dependencies": {
+    "@planning-poker/shared-types": "0.1.0"
+  }
+}

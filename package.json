@@ -1,0 +1,32 @@
+{
+  "name": "planning-poker",
+  "private": true,
+  "version": "0.1.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "workspaces": [
+    "packages/shared-types",
+    "backend",
+    "frontend",
+    "infra",
+    "scripts"
+  ],
+  "scripts": {
+    "build": "npm run build -w packages/shared-types && npm run build --workspaces --if-present",
+    "typecheck": "npm run build -w packages/shared-types && npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "format": "prettier --check .",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "22.20.1",
+    "@typescript-eslint/eslint-plugin": "8.67.0",
+    "@typescript-eslint/parser": "8.67.0",
+    "eslint": "10.8.1",
+    "eslint-config-prettier": "10.1.8",
+    "prettier": "3.9.6",
+    "typescript": "6.0.3"
+  }
+}
