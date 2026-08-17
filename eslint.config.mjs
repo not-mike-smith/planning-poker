@@ -45,6 +45,7 @@ export default [
         MessageEvent: 'readonly',
         Blob: 'readonly',
         TextDecoder: 'readonly',
+        URL: 'readonly',
       },
     },
   },

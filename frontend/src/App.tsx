@@ -6,7 +6,7 @@ export function App() {
 
   if (!sessionId) {
     return (
-      <p>
+      <p className="p-6 text-sm text-muted-foreground">
         Planning Poker is accessed via a session link shared by your team's Facilitator or Admin.
       </p>
     );

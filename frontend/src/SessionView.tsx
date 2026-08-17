@@ -3,6 +3,11 @@ import { getOrCreateUserId, getStoredDisplayName, setStoredDisplayName } from '.
 import { useSessionSocket } from './lib/useSessionSocket.js';
 import { TicketQueue } from './TicketQueue.js';
 import { RoundPanel } from './RoundPanel.js';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
 export function SessionView({ sessionId }: { sessionId: string }) {
   const [userId] = useState(getOrCreateUserId);
@@ -35,80 +40,117 @@ export function SessionView({ sessionId }: { sessionId: string }) {
   }, [myDisplayName, send]);
 
   if (status === 'connecting' && !state) {
-    return <p>Connecting…</p>;
+    return <p className="p-6 text-sm text-muted-foreground">Connecting…</p>;
   }
 
   if (!state) {
-    return <p>Could not load this session. Check the link and try again.</p>;
+    return (
+      <p className="p-6 text-sm text-muted-foreground">
+        Could not load this session. Check the link and try again.
+      </p>
+    );
   }
 
   if (state.status === 'closed') {
-    return <p>This Poker Session has been closed by the Admin.</p>;
+    return (
+      <p className="p-6 text-sm text-muted-foreground">
+        This Poker Session has been closed by the Admin.
+      </p>
+    );
   }
 
   const nameValue = displayNameDraft ?? me?.displayName ?? '';
 
   return (
-    <div>
-      <p>Connection: {status}</p>
-      {error && <p role="alert">{error}</p>}
+    <div className="mx-auto max-w-2xl space-y-4 p-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-lg font-semibold">Planning Poker</h1>
+        <Badge variant={status === 'open' ? 'secondary' : 'outline'} className="capitalize">
+          {status}
+        </Badge>
+      </div>
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (nameValue.trim().length > 0) {
-            send({ action: 'setDisplayName', displayName: nameValue });
-            setStoredDisplayName(nameValue);
-            setDisplayNameDraft(null);
-          }
-        }}
-      >
-        <label>
-          Your name{' '}
-          <input
-            value={nameValue}
-            onChange={(e) => {
-              setDisplayNameDraft(e.target.value);
-            }}
-          />
-        </label>
-        <button type="submit">Save</button>
-      </form>
-
-      {me && (
-        <p>
-          <button
-            type="button"
-            onClick={() => {
-              send({ action: 'setEstimating', isEstimating: !me.isEstimating });
-            }}
-          >
-            {me.isEstimating ? 'Switch to Spectator' : 'Switch to Estimator'}
-          </button>{' '}
-          <button
-            type="button"
-            onClick={() => {
-              send({ action: 'setFacilitator', isFacilitator: !me.isFacilitator });
-            }}
-          >
-            {me.isFacilitator ? 'Step down as Facilitator' : 'Become Facilitator'}
-          </button>{' '}
-          <button type="button" onClick={leave}>
-            Leave session
-          </button>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
         </p>
       )}
 
-      <h2>Who's here</h2>
-      <ul>
-        {state.users.map((u) => (
-          <li key={u.userId}>
-            {u.displayName || '(no name yet)'} — {u.isEstimating ? 'Estimator' : 'Spectator'}
-            {u.isFacilitator ? ', Facilitator' : ''}
-            {u.userId === userId ? ' (you)' : ''}
-          </li>
-        ))}
-      </ul>
+      <Card>
+        <CardContent className="space-y-3">
+          <form
+            className="flex items-end gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (nameValue.trim().length > 0) {
+                send({ action: 'setDisplayName', displayName: nameValue });
+                setStoredDisplayName(nameValue);
+                setDisplayNameDraft(null);
+              }
+            }}
+          >
+            <div className="flex-1 space-y-1.5">
+              <Label htmlFor="display-name">Your name</Label>
+              <Input
+                id="display-name"
+                value={nameValue}
+                onChange={(e) => {
+                  setDisplayNameDraft(e.target.value);
+                }}
+              />
+            </div>
+            <Button type="submit">Save</Button>
+          </form>
+
+          {me && (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  send({ action: 'setEstimating', isEstimating: !me.isEstimating });
+                }}
+              >
+                {me.isEstimating ? 'Switch to Spectator' : 'Switch to Estimator'}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  send({ action: 'setFacilitator', isFacilitator: !me.isFacilitator });
+                }}
+              >
+                {me.isFacilitator ? 'Step down as Facilitator' : 'Become Facilitator'}
+              </Button>
+              <Button type="button" variant="destructive" size="sm" onClick={leave}>
+                Leave session
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Who&apos;s here</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ul className="space-y-1.5">
+            {state.users.map((u) => (
+              <li key={u.userId} className="flex items-center gap-2 text-sm">
+                <span>{u.displayName || '(no name yet)'}</span>
+                {u.userId === userId && <span className="text-muted-foreground">(you)</span>}
+                <Badge variant={u.isEstimating ? 'secondary' : 'outline'}>
+                  {u.isEstimating ? 'Estimator' : 'Spectator'}
+                </Badge>
+                {u.isFacilitator && <Badge>Facilitator</Badge>}
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
 
       <RoundPanel
         currentRound={state.currentRound}
