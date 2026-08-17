@@ -1,9 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ClientAction, CurrentRoundDTO, UserDTO } from '@planning-poker/shared-types';
+import { Check, Star, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
+
+export interface NextUp {
+  ticketId: string;
+  assignmentId: string;
+  ticketTitle: string;
+  estimatedFieldName: string;
+}
 
 interface RoundPanelProps {
   currentRound: CurrentRoundDTO | null;
@@ -11,12 +22,13 @@ interface RoundPanelProps {
   myUserId: string;
   isFacilitator: boolean;
   isEstimating: boolean;
+  nextUp: NextUp | null;
   send: (action: ClientAction) => void;
 }
 
-function displayNameFor(users: UserDTO[], userId: string): string {
-  return users.find((u) => u.userId === userId)?.displayName || '(no name yet)';
-}
+// Re-clicking your own selected Card withdraws it — this guards against a rapid double-fire
+// (e.g. a trackpad double-tap) sending post-then-immediately-unpost.
+const CARD_CLICK_DEBOUNCE_MS = 400;
 
 export function RoundPanel({
   currentRound,
@@ -24,179 +36,237 @@ export function RoundPanel({
   myUserId,
   isFacilitator,
   isEstimating,
+  nextUp,
   send,
 }: RoundPanelProps) {
   // The server never sends card values pre-reveal (see backend/src/lib/redact.ts) — this tracks
   // what *this* client just clicked, purely so the picker can highlight it before the reveal.
   const [myLocalCardId, setMyLocalCardId] = useState<string | null>(null);
+  const lastCardClickAtRef = useRef(0);
 
   useEffect(() => {
     setMyLocalCardId(null);
   }, [currentRound?.roundId, currentRound?.phase]);
 
-  if (!currentRound) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Table</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-sm text-muted-foreground">Nothing staged on the Table.</p>
-        </CardContent>
-      </Card>
-    );
+  const facilitatorId = users.find((u) => u.isFacilitator)?.userId;
+  const estimators = users.filter((u) => u.isEstimating);
+  const spectators = users.filter((u) => !u.isEstimating);
+  const myRequestedRepoint = currentRound?.repointRequestedBy.includes(myUserId) ?? false;
+
+  function selectionFor(userId: string) {
+    return currentRound?.selections.find((s) => s.userId === userId);
   }
 
-  const myRequestedRepoint = currentRound.repointRequestedBy.includes(myUserId);
-  const phaseVariant =
-    currentRound.phase === 'active'
-      ? 'default'
-      : currentRound.phase === 'closed'
-        ? 'secondary'
-        : 'outline';
+  function handleCardClick(cardId: string) {
+    const now = Date.now();
+    if (now - lastCardClickAtRef.current < CARD_CLICK_DEBOUNCE_MS) {
+      return;
+    }
+    lastCardClickAtRef.current = now;
+    if (cardId === myLocalCardId) {
+      setMyLocalCardId(null);
+      send({ action: 'unpostCard' });
+    } else {
+      setMyLocalCardId(cardId);
+      send({ action: 'postCard', cardId });
+    }
+  }
+
+  function handleReButtonClick() {
+    send({ action: currentRound?.phase === 'active' ? 'closeRound' : 'activateRound' });
+  }
+
+  const reButtonLabel =
+    currentRound?.phase === 'staged'
+      ? 'Activate'
+      : currentRound?.phase === 'active'
+        ? 'Reveal'
+        : 'Reset';
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          Table
-          <Badge variant={phaseVariant} className="capitalize">
-            {currentRound.phase}
-          </Badge>
-        </CardTitle>
-      </CardHeader>
       <CardContent className="space-y-4">
-        <div>
-          <p className="font-medium">{currentRound.ticketTitle}</p>
-          <p className="text-sm text-muted-foreground">{currentRound.estimatedFieldName}</p>
-        </div>
-
-        {isFacilitator && (
-          <div className="flex flex-wrap gap-2">
-            {currentRound.phase !== 'active' && (
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => {
-                  send({ action: 'activateRound' });
-                }}
-              >
-                Activate
-              </Button>
-            )}
-            {currentRound.phase === 'active' && (
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => {
-                  send({ action: 'closeRound' });
-                }}
-              >
-                Close (reveal)
-              </Button>
-            )}
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                send({ action: 'removeRoundFromTable' });
-              }}
-            >
-              Remove from Table
-            </Button>
-          </div>
-        )}
-
-        {isEstimating && currentRound.phase === 'active' && (
-          <div className="flex flex-wrap items-center gap-2">
-            {currentRound.cardPool.map((card) => (
-              <Button
-                key={card.cardId}
-                type="button"
-                size="sm"
-                variant={card.cardId === myLocalCardId ? 'default' : 'outline'}
-                disabled={card.cardId === myLocalCardId}
-                onClick={() => {
-                  setMyLocalCardId(card.cardId);
-                  send({ action: 'postCard', cardId: card.cardId });
-                }}
-              >
-                {card.description} ({card.value})
-              </Button>
-            ))}
-            {myLocalCardId && (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  setMyLocalCardId(null);
-                  send({ action: 'unpostCard' });
-                }}
-              >
-                Withdraw selection
-              </Button>
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            {currentRound ? (
+              <>
+                <p className="font-medium">{currentRound.ticketTitle}</p>
+                <p className="text-sm text-muted-foreground">{currentRound.estimatedFieldName}</p>
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">Nothing staged on the Table.</p>
             )}
           </div>
-        )}
-
-        {isEstimating && currentRound.phase === 'closed' && (
+          {/* Facilitator-only, but always rendered so the header's size doesn't shift by role. */}
           <Button
             type="button"
-            size="sm"
-            variant={myRequestedRepoint ? 'secondary' : 'outline'}
+            size="icon-sm"
+            variant="ghost"
+            aria-label="Remove round from Table"
+            className={cn(!isFacilitator || !currentRound ? 'invisible' : undefined)}
             onClick={() => {
-              send({ action: myRequestedRepoint ? 'withdrawRepointRequest' : 'requestRepoint' });
+              send({ action: 'removeRoundFromTable' });
             }}
           >
-            {myRequestedRepoint ? 'Withdraw repoint request' : 'Request repoint'}
+            <X />
           </Button>
+        </div>
+
+        {currentRound && (
+          <>
+            <div className={cn('flex flex-wrap gap-2', !isFacilitator && 'invisible')}>
+              <Button type="button" size="sm" onClick={handleReButtonClick}>
+                {reButtonLabel}
+              </Button>
+            </div>
+
+            <div className="space-y-1.5">
+              {estimators.map((u) => {
+                const selection = selectionFor(u.userId);
+                const revealed = currentRound.phase === 'closed' && selection?.description != null;
+                return (
+                  <div key={u.userId} className="flex items-center justify-between gap-2 text-sm">
+                    <span className="flex items-center gap-1.5">
+                      {u.userId === facilitatorId && (
+                        <Star className="size-3.5 shrink-0 fill-primary text-primary" />
+                      )}
+                      {u.displayName || '(no name yet)'}
+                      {u.userId === myUserId && (
+                        <span className="text-muted-foreground">(you)</span>
+                      )}
+                    </span>
+                    {revealed ? (
+                      <Badge variant="secondary">
+                        {selection.description} ({selection.value})
+                      </Badge>
+                    ) : selection?.hasPosted ? (
+                      <Check
+                        role="img"
+                        className="size-4 shrink-0 text-primary"
+                        aria-label="posted"
+                      />
+                    ) : (
+                      <X
+                        role="img"
+                        className="size-4 shrink-0 text-muted-foreground"
+                        aria-label="waiting"
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {spectators.length > 0 && (
+              <>
+                <Separator />
+                <div className="space-y-1.5">
+                  {spectators.map((u) => (
+                    <div
+                      key={u.userId}
+                      className="flex items-center gap-1.5 text-sm text-muted-foreground"
+                    >
+                      {u.userId === facilitatorId && (
+                        <Star className="size-3.5 shrink-0 fill-primary text-primary" />
+                      )}
+                      {u.displayName || '(no name yet)'}
+                      {u.userId === myUserId && <span>(you)</span>}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {isEstimating && currentRound.phase === 'active' && (
+              <div className="flex flex-wrap items-center gap-2">
+                {currentRound.cardPool.map((card) => (
+                  <Tooltip key={card.cardId}>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        size="lg"
+                        variant={card.cardId === myLocalCardId ? 'default' : 'outline'}
+                        onClick={() => {
+                          handleCardClick(card.cardId);
+                        }}
+                      >
+                        {card.value}
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>{card.description}</TooltipContent>
+                  </Tooltip>
+                ))}
+              </div>
+            )}
+
+            {isEstimating && currentRound.phase === 'closed' && (
+              <Button
+                type="button"
+                size="sm"
+                variant={myRequestedRepoint ? 'secondary' : 'outline'}
+                onClick={() => {
+                  send({
+                    action: myRequestedRepoint ? 'withdrawRepointRequest' : 'requestRepoint',
+                  });
+                }}
+              >
+                {myRequestedRepoint ? 'Withdraw repoint request' : 'Request repoint'}
+              </Button>
+            )}
+
+            {currentRound.repointRequestedBy.length > 0 && (
+              <p className="text-sm text-muted-foreground">
+                Repoint requested by:{' '}
+                {currentRound.repointRequestedBy
+                  .map(
+                    (userId) =>
+                      users.find((u) => u.userId === userId)?.displayName || '(no name yet)',
+                  )
+                  .join(', ')}
+              </p>
+            )}
+
+            {currentRound.phase === 'closed' ? (
+              currentRound.results && (
+                <div className="rounded-lg bg-muted p-3 text-sm">
+                  <p>
+                    Mean <strong>{currentRound.results.mean}</strong> · Median{' '}
+                    <strong>{currentRound.results.median}</strong> · Mode{' '}
+                    <strong>{currentRound.results.modes.join(', ') || '—'}</strong>
+                  </p>
+                  <p className="text-muted-foreground">{currentRound.results.postedCount} posted</p>
+                </div>
+              )
+            ) : (
+              <Skeleton className="h-14 w-full" />
+            )}
+          </>
         )}
 
         <Separator />
 
-        <ul className="space-y-1.5">
-          {currentRound.selections.map((selection) => (
-            <li key={selection.userId} className="flex items-center justify-between gap-2 text-sm">
-              <span>
-                {displayNameFor(users, selection.userId)}
-                {selection.userId === myUserId ? ' (you)' : ''}
-              </span>
-              {selection.hasPosted ? (
-                selection.description !== null ? (
-                  <Badge variant="secondary">
-                    {selection.description} ({selection.value})
-                  </Badge>
-                ) : (
-                  <Badge variant="outline">posted</Badge>
-                )
-              ) : (
-                <span className="text-muted-foreground">waiting…</span>
-              )}
-            </li>
-          ))}
-        </ul>
-
-        {currentRound.phase === 'closed' && currentRound.results && (
-          <div className="rounded-lg bg-muted p-3 text-sm">
-            <p>
-              Mean <strong>{currentRound.results.mean}</strong> · Median{' '}
-              <strong>{currentRound.results.median}</strong> · Mode{' '}
-              <strong>{currentRound.results.modes.join(', ') || '—'}</strong>
-            </p>
-            <p className="text-muted-foreground">{currentRound.results.postedCount} posted</p>
-          </div>
-        )}
-
-        {currentRound.repointRequestedBy.length > 0 && (
-          <p className="text-sm text-muted-foreground">
-            Repoint requested by:{' '}
-            {currentRound.repointRequestedBy
-              .map((userId) => displayNameFor(users, userId))
-              .join(', ')}
-          </p>
-        )}
+        {/* Facilitator-only, but always rendered so the tab's height doesn't shift by role. */}
+        <div className={cn('flex items-center gap-2', !isFacilitator && 'invisible')}>
+          <Button
+            type="button"
+            size="sm"
+            disabled={!nextUp || currentRound !== null}
+            onClick={() => {
+              if (nextUp) {
+                send({
+                  action: 'putRoundOnTable',
+                  ticketId: nextUp.ticketId,
+                  assignmentId: nextUp.assignmentId,
+                });
+              }
+            }}
+          >
+            Next Estimate
+          </Button>
+          <span className="text-sm text-muted-foreground">
+            {nextUp ? `${nextUp.ticketTitle} : ${nextUp.estimatedFieldName}` : '(queue is empty)'}
+          </span>
+        </div>
       </CardContent>
     </Card>
   );
