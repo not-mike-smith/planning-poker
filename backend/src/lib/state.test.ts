@@ -120,8 +120,8 @@ test('currentRound is null when nothing is on the Table', () => {
   assert.equal(state.currentRound, null);
 });
 
-test('currentRound reflects the staged Round record', () => {
-  const currentRound: RoundRecord = {
+function baseRound(overrides: Partial<RoundRecord> = {}): RoundRecord {
+  return {
     roundId: 'r1',
     ticketId: 't1',
     ticketTitle: 'First',
@@ -129,7 +129,16 @@ test('currentRound reflects the staged Round record', () => {
     estimatedFieldName: 'Story Points',
     phase: 'staged',
     createdAt: '2026-01-01T00:00:00.000Z',
+    cardPool: [{ cardId: 'c1', value: 3, description: '3 points' }],
+    selections: {},
+    repointRequestedBy: [],
+    results: null,
+    ...overrides,
   };
+}
+
+test('currentRound reflects the staged Round record', () => {
+  const currentRound = baseRound();
 
   const state = buildSessionState(baseInput({ currentRound }));
 
@@ -140,5 +149,72 @@ test('currentRound reflects the staged Round record', () => {
     estimatedFieldTypeId: 'f1',
     estimatedFieldName: 'Story Points',
     phase: 'staged',
+    cardPool: [{ cardId: 'c1', value: 3, description: '3 points' }],
+    selections: [],
+    repointRequestedBy: [],
+    results: null,
   });
+});
+
+test('selections list every visible Estimator, including who has not posted', () => {
+  const now = 1_000_000;
+  const users: UserRecord[] = [
+    {
+      userId: 'u1',
+      displayName: 'U1',
+      isEstimating: true,
+      isFacilitator: false,
+      lastSeenAtMs: now,
+    },
+    {
+      userId: 'u2',
+      displayName: 'U2',
+      isEstimating: true,
+      isFacilitator: false,
+      lastSeenAtMs: now,
+    },
+    {
+      userId: 'spectator',
+      displayName: 'S1',
+      isEstimating: false,
+      isFacilitator: false,
+      lastSeenAtMs: now,
+    },
+  ];
+  const currentRound = baseRound({
+    phase: 'active',
+    selections: { u1: { cardId: 'c1', value: 3, description: '3 points' } },
+  });
+
+  const state = buildSessionState(baseInput({ users, currentRound, nowMs: now }));
+
+  assert.deepEqual(state.currentRound?.selections, [
+    { userId: 'u1', hasPosted: true, cardId: null, value: null, description: null },
+    { userId: 'u2', hasPosted: false, cardId: null, value: null, description: null },
+  ]);
+});
+
+test('selections reveal card values only once the Round is Closed', () => {
+  const now = 1_000_000;
+  const users: UserRecord[] = [
+    {
+      userId: 'u1',
+      displayName: 'U1',
+      isEstimating: true,
+      isFacilitator: false,
+      lastSeenAtMs: now,
+    },
+  ];
+  const currentRound = baseRound({
+    phase: 'closed',
+    selections: { u1: { cardId: 'c1', value: 3, description: '3 points' } },
+    results: { mean: 3, median: 3, modes: [3], postedCount: 1 },
+  });
+
+  const state = buildSessionState(baseInput({ users, currentRound, nowMs: now }));
+
+  assert.deepEqual(state.currentRound?.selections, [
+    { userId: 'u1', hasPosted: true, cardId: 'c1', value: 3, description: '3 points' },
+  ]);
+  assert.deepEqual(state.currentRound?.results, { mean: 3, median: 3, modes: [3], postedCount: 1 });
 });

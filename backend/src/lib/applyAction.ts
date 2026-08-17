@@ -13,7 +13,13 @@ type NonUserAction =
   | { action: 'addEstimatedField' }
   | { action: 'removeEstimatedField' }
   | { action: 'putRoundOnTable' }
-  | { action: 'removeRoundFromTable' };
+  | { action: 'removeRoundFromTable' }
+  | { action: 'activateRound' }
+  | { action: 'closeRound' }
+  | { action: 'postCard' }
+  | { action: 'unpostCard' }
+  | { action: 'requestRepoint' }
+  | { action: 'withdrawRepointRequest' };
 
 export type ApplicableAction = Exclude<ClientAction, NonUserAction>;
 

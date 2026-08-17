@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getOrCreateUserId, getStoredDisplayName, setStoredDisplayName } from './lib/identity.js';
 import { useSessionSocket } from './lib/useSessionSocket.js';
 import { TicketQueue } from './TicketQueue.js';
+import { RoundPanel } from './RoundPanel.js';
 
 export function SessionView({ sessionId }: { sessionId: string }) {
   const [userId] = useState(getOrCreateUserId);
@@ -108,6 +109,15 @@ export function SessionView({ sessionId }: { sessionId: string }) {
           </li>
         ))}
       </ul>
+
+      <RoundPanel
+        currentRound={state.currentRound}
+        users={state.users}
+        myUserId={userId}
+        isFacilitator={me?.isFacilitator ?? false}
+        isEstimating={me?.isEstimating ?? false}
+        send={send}
+      />
 
       <TicketQueue
         tickets={state.tickets}

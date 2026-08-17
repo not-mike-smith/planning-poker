@@ -29,6 +29,29 @@ test('rejects setEstimating with a non-boolean payload', () => {
   );
 });
 
+test('parses the Phase 3 no-payload actions', () => {
+  for (const action of [
+    'activateRound',
+    'closeRound',
+    'unpostCard',
+    'requestRepoint',
+    'withdrawRepointRequest',
+  ] as const) {
+    assert.deepEqual(parseClientAction({ action }), { action });
+  }
+});
+
+test('parses postCard with a cardId', () => {
+  assert.deepEqual(parseClientAction({ action: 'postCard', cardId: 'c1' }), {
+    action: 'postCard',
+    cardId: 'c1',
+  });
+});
+
+test('rejects postCard with a non-string cardId', () => {
+  assert.throws(() => parseClientAction({ action: 'postCard', cardId: 42 }), InvalidActionError);
+});
+
 test('rejects unknown actions', () => {
   assert.throws(() => parseClientAction({ action: 'doSomethingElse' }), InvalidActionError);
 });

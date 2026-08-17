@@ -28,6 +28,11 @@ export function parseClientAction(raw: unknown): ClientAction {
     case 'leave':
     case 'sync':
     case 'removeRoundFromTable':
+    case 'activateRound':
+    case 'closeRound':
+    case 'unpostCard':
+    case 'requestRepoint':
+    case 'withdrawRepointRequest':
       return { action };
 
     case 'setDisplayName':
@@ -78,6 +83,9 @@ export function parseClientAction(raw: unknown): ClientAction {
         ticketId: requireString(raw, 'ticketId'),
         assignmentId: requireString(raw, 'assignmentId'),
       };
+
+    case 'postCard':
+      return { action, cardId: requireString(raw, 'cardId') };
 
     default:
       throw new InvalidActionError(`unknown action: ${String(action)}`);

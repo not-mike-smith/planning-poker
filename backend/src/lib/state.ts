@@ -1,6 +1,7 @@
 import type {
   CurrentRoundDTO,
   EstimatedFieldTypeDTO,
+  RoundSelectionDTO,
   SessionStateDTO,
   TicketDTO,
   UserDTO,
@@ -13,6 +14,7 @@ import type {
   UserRecord,
 } from './records.js';
 import { isStale } from './staleness.js';
+import { redactSelection } from './redact.js';
 
 export interface BuildSessionStateInput {
   session: SessionRecord;
@@ -61,6 +63,10 @@ export function buildSessionState(input: BuildSessionStateInput): SessionStateDT
         estimatedFieldTypeId: currentRound.estimatedFieldTypeId,
         estimatedFieldName: currentRound.estimatedFieldName,
         phase: currentRound.phase,
+        cardPool: currentRound.cardPool,
+        selections: buildRoundSelections(currentRound, visibleUsers),
+        repointRequestedBy: currentRound.repointRequestedBy,
+        results: currentRound.results,
       }
     : null;
 
@@ -72,4 +78,17 @@ export function buildSessionState(input: BuildSessionStateInput): SessionStateDT
     estimatedFieldTypes: estimatedFieldTypeDTOs,
     currentRound: currentRoundDTO,
   };
+}
+
+/**
+ * One entry per visible Estimator — including those who haven't posted — so the UI can show
+ * "waiting on Bob" during an Active Round. Card values are redacted per `redactSelection`.
+ */
+function buildRoundSelections(round: RoundRecord, visibleUsers: UserDTO[]): RoundSelectionDTO[] {
+  return visibleUsers
+    .filter((u) => u.isEstimating)
+    .map((u) => {
+      const redacted = redactSelection(round.selections[u.userId], round.phase);
+      return { userId: u.userId, ...redacted };
+    });
 }

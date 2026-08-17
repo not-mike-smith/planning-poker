@@ -1,8 +1,8 @@
 import { generateId } from '@planning-poker/shared-types/ids';
 import { computeReorderSwap, nextSortOrder, type DomainEvent } from '@planning-poker/shared-types';
 import { deleteTicket, getTicket, listTickets, putTicket } from './ticketRepo.js';
-import { deleteRound, getTable, putRound, putTable } from './roundRepo.js';
-import { getFieldType } from './adminConfigRepo.js';
+import { getTable, putRound, putTable } from './roundRepo.js';
+import { getFieldType, listCards } from './adminConfigRepo.js';
 import {
   addAssignmentToTicket,
   normalizeTicketTitle,
@@ -120,7 +120,15 @@ export async function putRoundOnTable(
   if (!fieldType) {
     throw new InvalidActionError('the Estimated Field type for this assignment no longer exists');
   }
-  const round = createStagedRound(generateId(), ticket, assignmentId, fieldType.name, nowIso);
+  const cardPool = await listCards(assignment.estimatedFieldTypeId);
+  const round = createStagedRound(
+    generateId(),
+    ticket,
+    assignmentId,
+    fieldType.name,
+    cardPool,
+    nowIso,
+  );
   const ticketWithoutAssignment = removeAssignmentFromTicket(ticket, assignmentId);
 
   await Promise.all([
@@ -148,12 +156,8 @@ export async function removeRoundFromTable(sessionId: string): Promise<{ event: 
     throw new InvalidActionError('no Round is on the Table');
   }
   const roundId = table.currentRoundId;
-  // Phase 2 only ever creates Staged rounds, so there's nothing worth preserving — delete it.
-  // Once Phase 3 adds Active/Closed rounds with real results, this should keep the Round item
-  // and only clear the Table pointer.
-  await Promise.all([
-    deleteRound(sessionId, roundId),
-    putTable(sessionId, { currentRoundId: null }),
-  ]);
+  // Unlike Phase 2 (which only ever staged rounds with nothing worth keeping), the Round item is
+  // now preserved for its results/selection history — only the Table pointer is cleared.
+  await putTable(sessionId, { currentRoundId: null });
   return { event: { type: 'round_removed_from_table', roundId } };
 }

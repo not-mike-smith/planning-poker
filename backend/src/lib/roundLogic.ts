@@ -1,15 +1,17 @@
-import type { RoundRecord, TicketRecord } from './records.js';
+import type { RoundCardRecord, RoundRecord, TicketRecord } from './records.js';
 import { InvalidActionError } from './errors.js';
 
 /**
- * Snapshots the Ticket title and Estimated Field name onto the new Round so it stays correct
- * even if the Ticket is later edited/deleted or the field type renamed — see DATA-MODEL.md.
+ * Snapshots the Ticket title, Estimated Field name, and Card Pool onto the new Round so it stays
+ * correct even if the Ticket is later edited/deleted, the field type renamed, or its Cards
+ * edited/removed by an Admin — see DATA-MODEL.md.
  */
 export function createStagedRound(
   roundId: string,
   ticket: TicketRecord,
   assignmentId: string,
   estimatedFieldName: string,
+  cardPool: RoundCardRecord[],
   nowIso: string,
 ): RoundRecord {
   const assignment = ticket.assignments.find((a) => a.assignmentId === assignmentId);
@@ -24,5 +26,30 @@ export function createStagedRound(
     estimatedFieldName,
     phase: 'staged',
     createdAt: nowIso,
+    cardPool,
+    selections: {},
+    repointRequestedBy: [],
+    results: null,
   };
+}
+
+/** Withdrawing/re-requesting repoint is only meaningful once a Round is Closed and revealed. */
+export function addRepointRequest(round: RoundRecord, userId: string): string[] {
+  if (round.phase !== 'closed') {
+    throw new InvalidActionError('can only request a repoint on a Closed Round');
+  }
+  if (round.repointRequestedBy.includes(userId)) {
+    throw new InvalidActionError('already requested a repoint for this Round');
+  }
+  return [...round.repointRequestedBy, userId];
+}
+
+export function withdrawRepointRequest(round: RoundRecord, userId: string): string[] {
+  if (round.phase !== 'closed') {
+    throw new InvalidActionError('can only withdraw a repoint request on a Closed Round');
+  }
+  if (!round.repointRequestedBy.includes(userId)) {
+    throw new InvalidActionError('no repoint request to withdraw');
+  }
+  return round.repointRequestedBy.filter((id) => id !== userId);
 }

@@ -25,15 +25,26 @@ strong enough to rely on. Concretely:
   lose.
 - **There is no authorization layer beyond client-side UI gating.** Any connected participant can
   currently call any `ClientAction` the protocol defines (see EVENT-CONTRACT.md); Phase 2 adds
-  light server-side role checks (e.g. rejecting non-Facilitator queue edits) as a defense against
-  _buggy clients_, explicitly not as a defense against an adversarial participant who already has
-  the link. A participant with the link is trusted by design — matching project-plan.md's "just
-  be cool" authorization stance.
+  light server-side role checks (e.g. rejecting non-Facilitator queue edits) and Phase 3 adds the
+  Estimator-only equivalent (e.g. rejecting a Spectator's Card post) as a defense against _buggy
+  clients_, explicitly not as a defense against an adversarial participant who already has the
+  link. A participant with the link is trusted by design — matching project-plan.md's "just be
+  cool" authorization stance. (Hidden Card values are the one deliberate exception — see below.)
 
 **Explicitly out of scope**: protecting against someone who obtains a session link and wasn't
 meant to have it (e.g. it gets pasted somewhere public). If that's a real risk for a given team's
 usage, the mitigation is process (don't post links publicly, close sessions when done — see
 below), not a code change.
+
+**One exception to "just be cool": hidden Card values are enforced server-side, not just hidden in
+the UI.** While a Poker Round is Staged or Active, other participants' Card selections — and even
+the poster's own — are reduced to `hasPosted: boolean` before they're ever put on the WebSocket
+wire (`backend/src/lib/redact.ts`, exhaustively unit-tested; see EVENT-CONTRACT.md). This is
+stricter than the rest of the app's authorization posture on purpose: peeking at your own
+browser's Network tab to see what a teammate picked is a one-click, zero-effort action for anyone
+on the team — unlike forging a raw WebSocket frame to bypass a Facilitator/Estimator-only action,
+which requires deliberate effort against a tool nobody has a real incentive to attack. The former
+is worth guarding against even in a "just be cool" system; the latter isn't.
 
 ## Admin / application IAM boundary
 

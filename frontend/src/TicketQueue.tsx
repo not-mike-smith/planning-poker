@@ -25,29 +25,6 @@ export function TicketQueue({
 
   return (
     <div>
-      <h2>Table</h2>
-      {currentRound ? (
-        <p>
-          Staged: <strong>{currentRound.ticketTitle}</strong> — {currentRound.estimatedFieldName} (
-          {currentRound.phase})
-          {isFacilitator && (
-            <>
-              {' '}
-              <button
-                type="button"
-                onClick={() => {
-                  send({ action: 'removeRoundFromTable' });
-                }}
-              >
-                Remove from Table
-              </button>
-            </>
-          )}
-        </p>
-      ) : (
-        <p>Nothing staged on the Table.</p>
-      )}
-
       <h2>Ticket queue</h2>
       {isFacilitator && (
         <form

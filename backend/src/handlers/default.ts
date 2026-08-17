@@ -11,7 +11,9 @@ import { sendToConnection } from '../lib/broadcast.js';
 import { publishSessionState, sendSessionStateToConnection } from '../lib/publish.js';
 import { getSession } from '../lib/sessionRepo.js';
 import { requireFacilitator } from '../lib/requireFacilitator.js';
+import { requireEstimator } from '../lib/requireEstimator.js';
 import * as ticketActions from '../lib/ticketActions.js';
+import * as roundActions from '../lib/roundActions.js';
 import type { UserRecord } from '../lib/records.js';
 
 type DispatchableAction = Exclude<ClientAction, { action: 'leave' } | { action: 'sync' }>;
@@ -93,6 +95,30 @@ async function dispatchAction(
     case 'removeRoundFromTable':
       requireFacilitator(ctx.user);
       return [(await ticketActions.removeRoundFromTable(ctx.sessionId)).event];
+
+    case 'activateRound':
+      requireFacilitator(ctx.user);
+      return [(await roundActions.activateRound(ctx.sessionId)).event];
+
+    case 'closeRound':
+      requireFacilitator(ctx.user);
+      return (await roundActions.closeRound(ctx.sessionId)).events;
+
+    case 'postCard':
+      requireEstimator(ctx.user);
+      return [(await roundActions.postCard(ctx.sessionId, ctx.user.userId, action.cardId)).event];
+
+    case 'unpostCard':
+      requireEstimator(ctx.user);
+      return [(await roundActions.unpostCard(ctx.sessionId, ctx.user.userId)).event];
+
+    case 'requestRepoint':
+      requireEstimator(ctx.user);
+      return [(await roundActions.requestRepoint(ctx.sessionId, ctx.user.userId)).event];
+
+    case 'withdrawRepointRequest':
+      requireEstimator(ctx.user);
+      return [(await roundActions.withdrawRepointRequest(ctx.sessionId, ctx.user.userId)).event];
   }
 }
 

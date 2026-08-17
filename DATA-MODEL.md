@@ -12,26 +12,58 @@ lives under `pk = SESSION#{sessionId}`. Every access pattern this app has is alr
 `sessionId` (it's in the URL), so **no GSIs exist or are needed**. Read/written only by the
 deployed Lambda handlers.
 
-| Item                      | pk                          | sk                                  | Notable attributes                                                                                                                                                            |
-| ------------------------- | --------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Session meta              | `SESSION#{sessionId}`       | `META`                              | `status` (`open`\|`closed`), `createdAt`                                                                                                                                      |
-| User                      | `SESSION#{sessionId}`       | `USER#{userId}`                     | `displayName`, `isEstimating`, `isFacilitator`, `lastSeenAtMs`, `ttl`                                                                                                         |
-| Connection                | `SESSION#{sessionId}`       | `CONN#{connectionId}`               | `userId`, `ttl` — one per open WebSocket connection; a user with two browser tabs open has two of these                                                                       |
-| Connection reverse-lookup | `CONNECTION#{connectionId}` | `META`                              | `sessionId`, `userId`, `ttl` — exists because API Gateway's `$disconnect` event only gives you the connectionId, not the session it belonged to                               |
-| Event log entry           | `SESSION#{sessionId}`       | `EVENT#{isoTimestamp}#{4-byte-hex}` | the `DomainEvent` payload (see EVENT-CONTRACT.md), plus `actorUserId`, `createdAt`                                                                                            |
-| Ticket                    | `SESSION#{sessionId}`       | `TICKET#{ticketId}`                 | `title`, `sortOrder` (gap of 1000, see below), `assignments: [{assignmentId, estimatedFieldTypeId}]` — embedded, not normalized (a ticket has at most a handful)              |
-| Round                     | `SESSION#{sessionId}`       | `ROUND#{roundId}`                   | `ticketId`, `ticketTitle`, `estimatedFieldTypeId`, `estimatedFieldName`, `phase`, `createdAt` — `ticketTitle`/`estimatedFieldName` are **snapshotted** at creation, see below |
-| Table pointer             | `SESSION#{sessionId}`       | `TABLE`                             | `currentRoundId` (nullable) — enforces "at most one Round on the Table" by construction; defaults to `{currentRoundId: null}` if never written (`lib/roundRepo.ts#getTable`)  |
+| Item                      | pk                          | sk                                  | Notable attributes                                                                                                                                                           |
+| ------------------------- | --------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Session meta              | `SESSION#{sessionId}`       | `META`                              | `status` (`open`\|`closed`), `createdAt`                                                                                                                                     |
+| User                      | `SESSION#{sessionId}`       | `USER#{userId}`                     | `displayName`, `isEstimating`, `isFacilitator`, `lastSeenAtMs`, `ttl`                                                                                                        |
+| Connection                | `SESSION#{sessionId}`       | `CONN#{connectionId}`               | `userId`, `ttl` — one per open WebSocket connection; a user with two browser tabs open has two of these                                                                      |
+| Connection reverse-lookup | `CONNECTION#{connectionId}` | `META`                              | `sessionId`, `userId`, `ttl` — exists because API Gateway's `$disconnect` event only gives you the connectionId, not the session it belonged to                              |
+| Event log entry           | `SESSION#{sessionId}`       | `EVENT#{isoTimestamp}#{4-byte-hex}` | the `DomainEvent` payload (see EVENT-CONTRACT.md), plus `actorUserId`, `createdAt`                                                                                           |
+| Ticket                    | `SESSION#{sessionId}`       | `TICKET#{ticketId}`                 | `title`, `sortOrder` (gap of 1000, see below), `assignments: [{assignmentId, estimatedFieldTypeId}]` — embedded, not normalized (a ticket has at most a handful)             |
+| Round                     | `SESSION#{sessionId}`       | `ROUND#{roundId}`                   | `ticketId`, `ticketTitle`, `estimatedFieldTypeId`, `estimatedFieldName`, `phase`, `createdAt`, `cardPool`, `selections`, `repointRequestedBy`, `results` — see below         |
+| Table pointer             | `SESSION#{sessionId}`       | `TABLE`                             | `currentRoundId` (nullable) — enforces "at most one Round on the Table" by construction; defaults to `{currentRoundId: null}` if never written (`lib/roundRepo.ts#getTable`) |
 
-### Why Round snapshots the Ticket title and field name
+### Why Round snapshots the Ticket title, field name, and Card Pool
 
-A Round's `ticketTitle`/`estimatedFieldName` are copied from the Ticket/EstimatedFieldType at the
-moment `putRoundOnTable` creates it, rather than looked up live. The Ticket itself can be edited
-or deleted after its assignment becomes a Round (see below — the assignment is removed from the
-Ticket at that point anyway), and once Phase 3 makes Rounds carry real Card/results data, this
-same principle extends to snapshotting the Card Pool's values too. A Round should always be
-self-contained and readable on its own, independent of whatever the Ticket/Admin-config state
-looks like later.
+A Round's `ticketTitle`/`estimatedFieldName`/`cardPool` are copied from the
+Ticket/EstimatedFieldType/Card Pool at the moment `putRoundOnTable` creates it
+(`lib/roundLogic.ts#createStagedRound`), rather than looked up live. The Ticket itself can be
+edited or deleted after its assignment becomes a Round (see below — the assignment is removed
+from the Ticket at that point anyway), and an Admin can edit/remove/reorder Cards at any time. A
+Round should always be self-contained and readable on its own — including a historical, Closed
+one — independent of whatever the Ticket/Admin-config state looks like later.
+
+### Round: `cardPool`, `selections`, `repointRequestedBy`, `results`
+
+- `cardPool: {cardId, value, description}[]` — the Card Pool snapshot above; this is what the
+  Estimator's card picker renders once the Round is Active. Not sensitive, always sent as-is.
+- `selections: Record<userId, {cardId, value, description}>` — one entry per Estimator who has
+  posted for _this_ Round. **Never sent to the client as-is.** `lib/state.ts#buildRoundSelections`
+  maps every visible Estimator (posted or not) through `lib/redact.ts#redactSelection`, which
+  strips `cardId`/`value`/`description` down to nothing until `phase === 'closed'` — this is the
+  single safety-critical piece of logic in the app (see EVENT-CONTRACT.md). Written via a targeted
+  `UpdateCommand` on `selections.{userId}` (`lib/roundRepo.ts#postCardSelection` /
+  `#removeCardSelection`), not a get-then-put of the whole Round item, so two Estimators posting
+  within the same moment can never clobber each other's entry.
+- `repointRequestedBy: userId[]` — only ever non-empty while `phase === 'closed'`. Read-modify-write
+  on the full Round item (`lib/roundLogic.ts#addRepointRequest` / `#withdrawRepointRequest`, same
+  style as Ticket assignments) rather than an atomic update — acceptable here because nothing else
+  touches a Round's `selections`/`cardPool` while it's Closed, so there's nothing for a concurrent
+  repoint toggle to race against.
+- `results: {mean, median, modes, postedCount} | null` — set once, by `closeRound`
+  (`lib/roundResults.ts#computeRoundResults`, a pure function over the posted Cards' numeric
+  values), never edited afterward.
+
+### Round phase transitions are conditional writes, not read-then-write
+
+`activateRound`/`closeRound` (`lib/roundRepo.ts`) use an `UpdateCommand` with a
+`ConditionExpression` on the Round's current `phase` (e.g. closing requires `phase = active`)
+rather than reading the Round, checking its phase in application code, and writing it back. Two
+Facilitators racing the same button click get one success and one rejected
+`InvalidActionError`, instead of a silently-double-computed result or a phase going backwards.
+Activating a Staged-or-Closed Round also resets `selections`, `repointRequestedBy`, and `results`
+to empty in that same conditional update, matching project-plan.md's "re-activating a Closed
+Round clears all previously selected Cards" requirement.
 
 ### Why "put on Table" removes the assignment from the Ticket (`round_dequeued`)
 
@@ -82,10 +114,11 @@ just an app-level convention.
 | Estimated Field type | `FIELDTYPE#{estimatedFieldTypeId}` | `META`          | `name`                                       |
 | Card                 | `FIELDTYPE#{estimatedFieldTypeId}` | `CARD#{cardId}` | `value` (number), `description`, `sortOrder` |
 
-The app only reads the field-type list today (Phase 2, for the assignment picker); it doesn't
-read Cards yet — that starts in Phase 3 when a Round becomes Active and Estimators need the
-actual Card Pool to choose from. `lib/adminConfigRepo.ts` uses a `Scan` with a `sk = META` filter
-to list field types rather than a GSI — deliberately simple, since this table holds at most a
+The app reads the field-type list for the Facilitator's assignment picker (Phase 2), and reads a
+field type's Cards exactly once per Round — at `putRoundOnTable` time, to build the `cardPool`
+snapshot (Phase 3; see above). It never queries Cards afterward for that Round.
+`lib/adminConfigRepo.ts` uses a `Scan` with a `sk = META` filter to list field types, and a `Query`
+on `pk = FIELDTYPE#{id}` to list one field type's Cards — no GSI, since this table holds at most a
 handful of field types and their cards, nowhere near enough volume to justify one.
 
 ## Reconnect model
