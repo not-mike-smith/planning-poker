@@ -37,7 +37,7 @@ usage, the mitigation is process (don't post links publicly, close sessions when
 below), not a code change.
 
 **One exception to "just be cool": hidden Card values are enforced server-side, not just hidden in
-the UI.** While a Poker Round is Staged or Active, other participants' Card selections — and even
+the UI.** While a Poker Round is Active, other participants' Card selections — and even
 the poster's own — are reduced to `hasPosted: boolean` before they're ever put on the WebSocket
 wire (`backend/src/lib/redact.ts`, exhaustively unit-tested; see EVENT-CONTRACT.md). This is
 stricter than the rest of the app's authorization posture on purpose: peeking at your own

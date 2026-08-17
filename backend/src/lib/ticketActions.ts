@@ -8,7 +8,7 @@ import {
   normalizeTicketTitle,
   removeAssignmentFromTicket,
 } from './ticketLogic.js';
-import { createStagedRound } from './roundLogic.js';
+import { createActiveRound } from './roundLogic.js';
 import { InvalidActionError } from './errors.js';
 import type { TicketRecord } from './records.js';
 
@@ -121,7 +121,7 @@ export async function putRoundOnTable(
     throw new InvalidActionError('the Estimated Field type for this assignment no longer exists');
   }
   const cardPool = await listCards(assignment.estimatedFieldTypeId);
-  const round = createStagedRound(
+  const round = createActiveRound(
     generateId(),
     ticket,
     assignmentId,

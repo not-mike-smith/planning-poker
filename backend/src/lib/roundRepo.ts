@@ -114,20 +114,24 @@ async function conditionalUpdate(
   }
 }
 
+/**
+ * A Round is born Active (see roundLogic.ts#createActiveRound), so this is only ever reachable
+ * as a "Reset" of a Closed Round — reopening Card selection and wiping its prior selections,
+ * repoint requests, and results.
+ */
 export async function activateRound(sessionId: string, roundId: string): Promise<void> {
   await conditionalUpdate(sessionId, roundId, {
     UpdateExpression:
       'SET phase = :active, selections = :emptyMap, repointRequestedBy = :emptyList, results = :null',
-    ConditionExpression: 'phase = :staged OR phase = :closed',
+    ConditionExpression: 'phase = :closed',
     ExpressionAttributeValues: {
       ':active': 'active',
-      ':staged': 'staged',
       ':closed': 'closed',
       ':emptyMap': {},
       ':emptyList': [],
       ':null': null,
     },
-    failureMessage: 'only a Staged or Closed Round can be activated',
+    failureMessage: 'only a Closed Round can be reset',
   });
 }
 

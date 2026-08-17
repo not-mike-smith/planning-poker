@@ -27,7 +27,7 @@ deployed Lambda handlers.
 
 A Round's `ticketTitle`/`estimatedFieldName`/`cardPool` are copied from the
 Ticket/EstimatedFieldType/Card Pool at the moment `putRoundOnTable` creates it
-(`lib/roundLogic.ts#createStagedRound`), rather than looked up live. The Ticket itself can be
+(`lib/roundLogic.ts#createActiveRound`), rather than looked up live. The Ticket itself can be
 edited or deleted after its assignment becomes a Round (see below — the assignment is removed
 from the Ticket at that point anyway), and an Admin can edit/remove/reorder Cards at any time. A
 Round should always be self-contained and readable on its own — including a historical, Closed
@@ -54,6 +54,15 @@ one — independent of whatever the Ticket/Admin-config state looks like later.
   (`lib/roundResults.ts#computeRoundResults`, a pure function over the posted Cards' numeric
   values), never edited afterward.
 
+### A Round is born Active — there is no Staged phase
+
+`putRoundOnTable` creates the Round directly with `phase: 'active'` (`createActiveRound`); Card
+selection opens the moment it lands on the Table, no separate "on the Table but not yet open"
+step. `RoundPhase` is just `'active' | 'closed'`. This wasn't the original design — an earlier
+version had a third `'staged'` phase requiring an explicit "Activate" click — but it was removed
+once it turned out to add a click without adding a decision (see project-plan.md's Round Phase
+definition, amended to match).
+
 ### Round phase transitions are conditional writes, not read-then-write
 
 `activateRound`/`closeRound` (`lib/roundRepo.ts`) use an `UpdateCommand` with a
@@ -61,7 +70,8 @@ one — independent of whatever the Ticket/Admin-config state looks like later.
 rather than reading the Round, checking its phase in application code, and writing it back. Two
 Facilitators racing the same button click get one success and one rejected
 `InvalidActionError`, instead of a silently-double-computed result or a phase going backwards.
-Activating a Staged-or-Closed Round also resets `selections`, `repointRequestedBy`, and `results`
+Since a Round is born Active, `activateRound` is only ever reachable as a "Reset" of a Closed
+Round — it requires `phase = closed` and resets `selections`, `repointRequestedBy`, and `results`
 to empty in that same conditional update, matching project-plan.md's "re-activating a Closed
 Round clears all previously selected Cards" requirement.
 

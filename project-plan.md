@@ -28,7 +28,7 @@ This will be a web app used by my team at work during ticket refinement. The web
 
 **Poker Session**: Collection of Poker Rounds with metadata like participants who were present
 
-**Round Phase**: Subdivision of Poker Round in which specific actions are allowed: _Staged_ (on the Table, Card selection not yet open), _Active_ (Card selection open), _Closed_ (Cards revealed, Card selection frozen)
+**Round Phase**: Subdivision of Poker Round in which specific actions are allowed: _Active_ (on the Table, Card selection open), _Closed_ (Cards revealed, Card selection frozen)
 
 **Table**: Metaphical location where the Poker Round occurs, the Table only allows a single concurrent Round
 
@@ -60,8 +60,8 @@ Done only by **Facilitator** role
    1. Add Estimated Field to Ticket, chosen from the Estimated Field types an **Admin** has already configured (Facilitators cannot invent new Estimated Field types or Cards)
    1. Remove Estimated Field from Ticket
    1. Reorder Ticket queue
-1. Put a Poker Round on the Table, entering the _Staged_ phase
-1. Activate _Staged_ or _Closed_ Poker Round, to (re)start Card selection; if re-activating a _Closed_ Round, all previously selected Cards for that Round are cleared
+1. Put a Poker Round on the Table, entering the _Active_ phase and opening Card selection immediately
+1. Reset a _Closed_ Poker Round to restart Card selection; all previously selected Cards for that Round are cleared
 1. Close _Active_ Poker Round, to reveal all estimates on the Table, freeze Card selection, and compute Round results (mean, median, mode of the selected Cards' numeric values)
 1. Remove Poker Round from the Table
 

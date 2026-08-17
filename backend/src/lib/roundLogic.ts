@@ -4,9 +4,10 @@ import { InvalidActionError } from './errors.js';
 /**
  * Snapshots the Ticket title, Estimated Field name, and Card Pool onto the new Round so it stays
  * correct even if the Ticket is later edited/deleted, the field type renamed, or its Cards
- * edited/removed by an Admin — see DATA-MODEL.md.
+ * edited/removed by an Admin — see DATA-MODEL.md. A Round is born Active — Card selection opens
+ * immediately, no separate "staged, not yet open" step (see project-plan.md's Round Phase note).
  */
-export function createStagedRound(
+export function createActiveRound(
   roundId: string,
   ticket: TicketRecord,
   assignmentId: string,
@@ -24,7 +25,7 @@ export function createStagedRound(
     ticketTitle: ticket.title,
     estimatedFieldTypeId: assignment.estimatedFieldTypeId,
     estimatedFieldName,
-    phase: 'staged',
+    phase: 'active',
     createdAt: nowIso,
     cardPool,
     selections: {},

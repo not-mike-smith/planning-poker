@@ -12,27 +12,27 @@ route (`routeSelectionExpression: $request.body.action`) to `backend/src/handler
 parsed and validated by `backend/src/lib/parseAction.ts`, dispatched by `default.ts#dispatchAction`
 to `applyAction.ts` (User-mutating actions) or `ticketActions.ts` (Ticket/Round actions).
 
-| Action                   | Maps to workflow                    | Guard                                                                                                          |
-| ------------------------ | ----------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `setDisplayName`         | Add/Edit Display Name               | non-empty after trim, ≤60 chars                                                                                |
-| `setEstimating`          | Assign/switch Estimator ↔ Spectator | none (self-service, any role)                                                                                  |
-| `setFacilitator`         | Assign/Unassign self Facilitator    | none (self-service, any role — see project-plan.md's "just be cool" authorization stance)                      |
-| `leave`                  | Leave Poker Session                 | handled specially in the handler (deletes the User item rather than updating it)                               |
-| `heartbeat`              | (infrastructure, not a workflow)    | refreshes `lastSeenAtMs`; never produces a domain event or a broadcast                                         |
-| `sync`                   | (infrastructure, not a workflow)    | sends current state to just the requesting connection; no event, no broadcast to others                        |
-| `addTicket`              | Add Ticket to end of Ticket queue   | **Facilitator only.** title non-empty after trim, ≤200 chars                                                   |
-| `removeTicket`           | Remove Ticket from Ticket queue     | **Facilitator only.** ticket must exist                                                                        |
-| `reorderTicket`          | Reorder Ticket queue                | **Facilitator only.** no-op (not an error) if already first/last                                               |
-| `addEstimatedField`      | Add Estimated Field to Ticket       | **Facilitator only.** field type must exist in the Admin config catalog; no duplicate field type on one ticket |
-| `removeEstimatedField`   | Remove Estimated Field from Ticket  | **Facilitator only.** assignment must exist on the ticket                                                      |
-| `putRoundOnTable`        | Put a Poker Round on the Table      | **Facilitator only.** Table must be empty; ticket+assignment must exist                                        |
-| `removeRoundFromTable`   | Remove Poker Round from the Table   | **Facilitator only.** Table must have a Round on it                                                            |
-| `activateRound`          | Activate Staged/Closed Round        | **Facilitator only.** Round on the Table must be Staged or Closed; wipes prior selections/repoint/results      |
-| `closeRound`             | Close Active Round                  | **Facilitator only.** Round on the Table must be Active; computes and snapshots `round_results_put`            |
-| `postCard`               | Select/reselect Card                | **Estimator only.** Round must be Active; `cardId` must be in that Round's snapshotted Card Pool               |
-| `unpostCard`             | Withdraw Card selection             | **Estimator only.** Round must be Active and the caller must have a posted selection                           |
-| `requestRepoint`         | Indicate wish to re-estimate        | **Estimator only.** Round must be Closed; no-op-turned-error if already requested                              |
-| `withdrawRepointRequest` | Withdraw wish to re-estimate        | **Estimator only.** Round must be Closed; errors if there's no request to withdraw                             |
+| Action                   | Maps to workflow                    | Guard                                                                                                                                                  |
+| ------------------------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `setDisplayName`         | Add/Edit Display Name               | non-empty after trim, ≤60 chars                                                                                                                        |
+| `setEstimating`          | Assign/switch Estimator ↔ Spectator | none (self-service, any role)                                                                                                                          |
+| `setFacilitator`         | Assign/Unassign self Facilitator    | none (self-service, any role — see project-plan.md's "just be cool" authorization stance)                                                              |
+| `leave`                  | Leave Poker Session                 | handled specially in the handler (deletes the User item rather than updating it)                                                                       |
+| `heartbeat`              | (infrastructure, not a workflow)    | refreshes `lastSeenAtMs`; never produces a domain event or a broadcast                                                                                 |
+| `sync`                   | (infrastructure, not a workflow)    | sends current state to just the requesting connection; no event, no broadcast to others                                                                |
+| `addTicket`              | Add Ticket to end of Ticket queue   | **Facilitator only.** title non-empty after trim, ≤200 chars                                                                                           |
+| `removeTicket`           | Remove Ticket from Ticket queue     | **Facilitator only.** ticket must exist                                                                                                                |
+| `reorderTicket`          | Reorder Ticket queue                | **Facilitator only.** no-op (not an error) if already first/last                                                                                       |
+| `addEstimatedField`      | Add Estimated Field to Ticket       | **Facilitator only.** field type must exist in the Admin config catalog; no duplicate field type on one ticket                                         |
+| `removeEstimatedField`   | Remove Estimated Field from Ticket  | **Facilitator only.** assignment must exist on the ticket                                                                                              |
+| `putRoundOnTable`        | Put a Poker Round on the Table      | **Facilitator only.** Table must be empty; ticket+assignment must exist                                                                                |
+| `removeRoundFromTable`   | Remove Poker Round from the Table   | **Facilitator only.** Table must have a Round on it                                                                                                    |
+| `activateRound`          | Reset a Closed Round                | **Facilitator only.** Round on the Table must be Closed (a Round is born Active — this only ever "resets" one); wipes prior selections/repoint/results |
+| `closeRound`             | Close Active Round                  | **Facilitator only.** Round on the Table must be Active; computes and snapshots `round_results_put`                                                    |
+| `postCard`               | Select/reselect Card                | **Estimator only.** Round must be Active; `cardId` must be in that Round's snapshotted Card Pool                                                       |
+| `unpostCard`             | Withdraw Card selection             | **Estimator only.** Round must be Active and the caller must have a posted selection                                                                   |
+| `requestRepoint`         | Indicate wish to re-estimate        | **Estimator only.** Round must be Closed; no-op-turned-error if already requested                                                                      |
+| `withdrawRepointRequest` | Withdraw wish to re-estimate        | **Estimator only.** Round must be Closed; errors if there's no request to withdraw                                                                     |
 
 `$connect` (query params `sessionId`, `userId`) and `$disconnect` are their own Lambda
 integrations (`connect.ts` / `disconnect.ts`), not `ClientAction`s.

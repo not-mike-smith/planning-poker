@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addRepointRequest, createStagedRound, withdrawRepointRequest } from './roundLogic.js';
+import { addRepointRequest, createActiveRound, withdrawRepointRequest } from './roundLogic.js';
 import { InvalidActionError } from './errors.js';
 import type { RoundCardRecord, RoundRecord, TicketRecord } from './records.js';
 
@@ -13,8 +13,8 @@ const ticket: TicketRecord = {
 
 const cardPool: RoundCardRecord[] = [{ cardId: 'c1', value: 3, description: '3 points' }];
 
-test('creates a Staged round snapshotting ticket title, field name, and card pool', () => {
-  const round = createStagedRound(
+test('creates an Active round snapshotting ticket title, field name, and card pool', () => {
+  const round = createActiveRound(
     'r1',
     ticket,
     'a1',
@@ -28,7 +28,7 @@ test('creates a Staged round snapshotting ticket title, field name, and card poo
     ticketTitle: 'PROJ-123 Fix login bug',
     estimatedFieldTypeId: 'f1',
     estimatedFieldName: 'Story Points',
-    phase: 'staged',
+    phase: 'active',
     createdAt: '2026-01-01T00:00:00.000Z',
     cardPool,
     selections: {},
@@ -40,7 +40,7 @@ test('creates a Staged round snapshotting ticket title, field name, and card poo
 test('rejects an assignmentId that does not exist on the ticket', () => {
   assert.throws(
     () =>
-      createStagedRound(
+      createActiveRound(
         'r1',
         ticket,
         'nonexistent',

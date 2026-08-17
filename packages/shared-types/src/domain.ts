@@ -28,7 +28,7 @@ export interface TicketDTO {
   assignments: TicketAssignmentDTO[];
 }
 
-export type RoundPhase = 'staged' | 'active' | 'closed';
+export type RoundPhase = 'active' | 'closed';
 
 export interface CardDTO {
   cardId: string;

@@ -30,6 +30,10 @@ interface RoundPanelProps {
 // (e.g. a trackpad double-tap) sending post-then-immediately-unpost.
 const CARD_CLICK_DEBOUNCE_MS = 400;
 
+// Reserves a fixed-width first column for the Facilitator star so a row without one still lines
+// its name up with a row that has one, rather than the name shifting left/right per row.
+const PARTICIPANT_ROW = 'grid grid-cols-[1.25rem_1fr_auto] items-center gap-2 text-sm';
+
 export function RoundPanel({
   currentRound,
   users,
@@ -76,12 +80,7 @@ export function RoundPanel({
     send({ action: currentRound?.phase === 'active' ? 'closeRound' : 'activateRound' });
   }
 
-  const reButtonLabel =
-    currentRound?.phase === 'staged'
-      ? 'Activate'
-      : currentRound?.phase === 'active'
-        ? 'Reveal'
-        : 'Reset';
+  const reButtonLabel = currentRound?.phase === 'active' ? 'Reveal' : 'Reset';
 
   return (
     <Card>
@@ -94,7 +93,7 @@ export function RoundPanel({
                 <p className="text-sm text-muted-foreground">{currentRound.estimatedFieldName}</p>
               </>
             ) : (
-              <p className="text-sm text-muted-foreground">Nothing staged on the Table.</p>
+              <p className="text-sm text-muted-foreground">Nothing on the Table yet.</p>
             )}
           </div>
           {/* Facilitator-only, but always rendered so the header's size doesn't shift by role. */}
@@ -114,25 +113,19 @@ export function RoundPanel({
 
         {currentRound && (
           <>
-            <div className={cn('flex flex-wrap gap-2', !isFacilitator && 'invisible')}>
-              <Button type="button" size="sm" onClick={handleReButtonClick}>
-                {reButtonLabel}
-              </Button>
-            </div>
-
             <div className="space-y-1.5">
               {estimators.map((u) => {
                 const selection = selectionFor(u.userId);
                 const revealed = currentRound.phase === 'closed' && selection?.description != null;
                 return (
-                  <div key={u.userId} className="flex items-center justify-between gap-2 text-sm">
-                    <span className="flex items-center gap-1.5">
-                      {u.userId === facilitatorId && (
-                        <Star className="size-3.5 shrink-0 fill-primary text-primary" />
-                      )}
+                  <div key={u.userId} className={PARTICIPANT_ROW}>
+                    {u.userId === facilitatorId && (
+                      <Star className="size-3.5 shrink-0 fill-primary text-primary" />
+                    )}
+                    <span>
                       {u.displayName || '(no name yet)'}
                       {u.userId === myUserId && (
-                        <span className="text-muted-foreground">(you)</span>
+                        <span className="text-muted-foreground"> (you)</span>
                       )}
                     </span>
                     {revealed ? (
@@ -142,13 +135,13 @@ export function RoundPanel({
                     ) : selection?.hasPosted ? (
                       <Check
                         role="img"
-                        className="size-4 shrink-0 text-primary"
+                        className="size-4 shrink-0 justify-self-end text-primary"
                         aria-label="posted"
                       />
                     ) : (
                       <X
                         role="img"
-                        className="size-4 shrink-0 text-muted-foreground"
+                        className="size-4 shrink-0 justify-self-end text-muted-foreground"
                         aria-label="waiting"
                       />
                     )}
@@ -162,15 +155,15 @@ export function RoundPanel({
                 <Separator />
                 <div className="space-y-1.5">
                   {spectators.map((u) => (
-                    <div
-                      key={u.userId}
-                      className="flex items-center gap-1.5 text-sm text-muted-foreground"
-                    >
+                    <div key={u.userId} className={cn(PARTICIPANT_ROW, 'text-muted-foreground')}>
                       {u.userId === facilitatorId && (
                         <Star className="size-3.5 shrink-0 fill-primary text-primary" />
                       )}
-                      {u.displayName || '(no name yet)'}
-                      {u.userId === myUserId && <span>(you)</span>}
+                      <span>
+                        {u.displayName || '(no name yet)'}
+                        {u.userId === myUserId && <span> (you)</span>}
+                      </span>
+                      <span />
                     </div>
                   ))}
                 </div>
@@ -245,27 +238,35 @@ export function RoundPanel({
 
         <Separator />
 
-        {/* Facilitator-only, but always rendered so the tab's height doesn't shift by role. */}
-        <div className={cn('flex items-center gap-2', !isFacilitator && 'invisible')}>
-          <Button
-            type="button"
-            size="sm"
-            disabled={!nextUp || currentRound !== null}
-            onClick={() => {
-              if (nextUp) {
-                send({
-                  action: 'putRoundOnTable',
-                  ticketId: nextUp.ticketId,
-                  assignmentId: nextUp.assignmentId,
-                });
-              }
-            }}
-          >
-            Next Estimate
-          </Button>
-          <span className="text-sm text-muted-foreground">
-            {nextUp ? `${nextUp.ticketTitle} : ${nextUp.estimatedFieldName}` : '(queue is empty)'}
-          </span>
+        {/* Facilitator-only controls, colocated. Always rendered (invisible otherwise) so the
+            tab's layout doesn't shift depending on the viewer's role. */}
+        <div className={cn('space-y-2', !isFacilitator && 'invisible')}>
+          {currentRound && (
+            <Button type="button" size="sm" onClick={handleReButtonClick}>
+              {reButtonLabel}
+            </Button>
+          )}
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              disabled={!nextUp || currentRound !== null}
+              onClick={() => {
+                if (nextUp) {
+                  send({
+                    action: 'putRoundOnTable',
+                    ticketId: nextUp.ticketId,
+                    assignmentId: nextUp.assignmentId,
+                  });
+                }
+              }}
+            >
+              Next Estimate
+            </Button>
+            <span className="text-sm text-muted-foreground">
+              {nextUp ? `${nextUp.ticketTitle} : ${nextUp.estimatedFieldName}` : '(queue is empty)'}
+            </span>
+          </div>
         </div>
       </CardContent>
     </Card>

@@ -36,7 +36,7 @@ function toFieldTypeRecord(item: Record<string, unknown>): FieldTypeRecord {
 
 /**
  * Cards, sorted by their Admin-config sortOrder. Used only to snapshot a Round's Card Pool at
- * creation time (`roundLogic.ts#createStagedRound`) — the app never reads Cards live elsewhere.
+ * creation time (`roundLogic.ts#createActiveRound`) — the app never reads Cards live elsewhere.
  */
 export async function listCards(estimatedFieldTypeId: string): Promise<RoundCardRecord[]> {
   const result = await docClient.send(

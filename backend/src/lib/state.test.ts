@@ -127,7 +127,7 @@ function baseRound(overrides: Partial<RoundRecord> = {}): RoundRecord {
     ticketTitle: 'First',
     estimatedFieldTypeId: 'f1',
     estimatedFieldName: 'Story Points',
-    phase: 'staged',
+    phase: 'active',
     createdAt: '2026-01-01T00:00:00.000Z',
     cardPool: [{ cardId: 'c1', value: 3, description: '3 points' }],
     selections: {},
@@ -137,7 +137,7 @@ function baseRound(overrides: Partial<RoundRecord> = {}): RoundRecord {
   };
 }
 
-test('currentRound reflects the staged Round record', () => {
+test('currentRound reflects the active Round record', () => {
   const currentRound = baseRound();
 
   const state = buildSessionState(baseInput({ currentRound }));
@@ -148,7 +148,7 @@ test('currentRound reflects the staged Round record', () => {
     ticketTitle: 'First',
     estimatedFieldTypeId: 'f1',
     estimatedFieldName: 'Story Points',
-    phase: 'staged',
+    phase: 'active',
     cardPool: [{ cardId: 'c1', value: 3, description: '3 points' }],
     selections: [],
     repointRequestedBy: [],
