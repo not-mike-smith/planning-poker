@@ -53,8 +53,8 @@ The Admin CLI (`scripts/`) runs locally with the operator's own AWS credentials
 `infra/`. This gives two separate, IAM-enforced trust levels rather than one:
 
 - The deployed application (Lambda execution roles) has read/write access to `PlanningPoker-Data`
-  only. It has **no** IAM grant on `PlanningPoker-AdminConfig` — not even read, until that table
-  is actually consumed in Phase 2, at which point the grant will be read-only.
+  and read-only access to `PlanningPoker-AdminConfig` (added Phase 2, once the app actually
+  started consuming that table).
 - Only a human with real AWS console/CLI access can create/close a Poker Session or edit the
   Estimated Field/Card Pool catalog. There is no "create session" route in the deployed API at
   all (see DATA-MODEL.md / EVENT-CONTRACT.md) — this is enforced by the route simply not
@@ -62,6 +62,33 @@ The Admin CLI (`scripts/`) runs locally with the operator's own AWS credentials
 - `session close` (admin CLI) sets `Session.status = 'closed'`; every mutating handler checks this
   before writing, so a closed session becomes read-only to all participants without any
   per-action authorization logic.
+
+### Least privilege between the three Lambdas (Phase 4)
+
+The three WebSocket Lambdas (`ConnectFunction`, `DisconnectFunction`, `DefaultFunction`) don't all
+get the same grant. `infra/lib/api-stack.ts` scopes each to what its handler actually does:
+`ConnectFunction`/`DefaultFunction` read/write `PlanningPoker-Data`, read `PlanningPoker-
+AdminConfig`, and can call the WebSocket Management API — they build and broadcast full session
+state. `DisconnectFunction` (`backend/src/handlers/disconnect.ts`) only ever looks up and deletes
+the two Connection items for the connection that just dropped, so it's granted exactly
+`dynamodb:GetItem`+`dynamodb:DeleteItem` on `PlanningPoker-Data`, no grant at all on
+`PlanningPoker-AdminConfig`, and no `execute-api:ManageConnections` permission — it never
+broadcasts. See ARCHITECTURE.md's IAM table. This is a real, deployed IAM restriction (verifiable
+via `cdk synth`'s generated policy documents or the Lambda execution roles in the AWS console),
+not just a code comment describing intent.
+
+### Deferred: a scheduled sweep for stale Connections
+
+project-plan.md's original plan flagged "a scheduled sweep for stale connections beyond the TTL
+backstop" as an optional Phase 4 hardening candidate. It was considered and deliberately not
+built: correctness never depended on when TTL cleanup actually runs (DynamoDB TTL deletion has no
+delivery SLA — see DATA-MODEL.md's "TTL is a backstop, never a source of truth" section), because
+`lib/staleness.ts`/`lib/state.ts` independently filter stale Users out of every broadcast at read
+time. A scheduled Lambda here would only ever affect storage bytes between the 2h Connection TTL
+and whenever DynamoDB's sweep actually runs — not user-visible correctness — so it didn't clear
+the bar for adding a new piece of scheduled infrastructure (new IAM role, new failure mode to
+monitor) to a skunkworks tool at this scale. Revisit if storage volume or cost ever actually
+becomes a problem.
 
 ## Data retention
 

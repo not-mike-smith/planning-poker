@@ -2,8 +2,10 @@
 
 lightweight planning poker site
 
-See [project-plan.md](project-plan.md) for the product spec. Further docs: [DATA-MODEL.md](DATA-MODEL.md),
-[EVENT-CONTRACT.md](EVENT-CONTRACT.md), [SECURITY-NOTES.md](SECURITY-NOTES.md), [DEPENDENCY-POLICY.md](DEPENDENCY-POLICY.md).
+See [project-plan.md](project-plan.md) for the product spec. Further docs:
+[ARCHITECTURE.md](ARCHITECTURE.md), [DATA-MODEL.md](DATA-MODEL.md),
+[EVENT-CONTRACT.md](EVENT-CONTRACT.md), [SECURITY-NOTES.md](SECURITY-NOTES.md),
+[DEPENDENCY-POLICY.md](DEPENDENCY-POLICY.md), [RUNBOOK.md](RUNBOOK.md).
 
 ## Development
 

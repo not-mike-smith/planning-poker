@@ -1,0 +1,16 @@
+version: 2
+updates:
+  # A single npm workspaces monorepo with one root package-lock.json (see
+  # DEPENDENCY-POLICY.md) — one entry at "/" covers every workspace's dependencies.
+  - package-ecosystem: 'npm'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+    open-pull-requests-limit: 10
+    # PRs only, never auto-merge — every version bump gets a human look and updates the
+    # exact-pin in package.json, consistent with DEPENDENCY-POLICY.md rule 1.
+
+  - package-ecosystem: 'github-actions'
+    directory: '/'
+    schedule:
+      interval: 'weekly'

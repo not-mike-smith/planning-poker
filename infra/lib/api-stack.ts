@@ -42,15 +42,26 @@ export class ApiStack extends Stack {
     const connectFn = makeHandlerFunction('connect');
     const disconnectFn = makeHandlerFunction('disconnect');
     const defaultFn = makeHandlerFunction('default');
-    const handlerFunctions = [connectFn, disconnectFn, defaultFn];
 
-    for (const fn of handlerFunctions) {
+    // connect/default touch nearly every item type in a session (Session, User, Ticket, Round,
+    // Table, Event log, Connection) via lib/publish.ts#loadState and the various repos, and both
+    // read the Admin config catalog to build the state they broadcast — grantReadWriteData/
+    // grantReadData at the table level is the accurate shape of what they need, not an
+    // over-grant. disconnect is narrower (see below), so it's deliberately excluded here.
+    for (const fn of [connectFn, defaultFn]) {
       props.dataTable.grantReadWriteData(fn);
       // Read-only, per SECURITY-NOTES.md: the app can look up Estimated Field types/Cards but
       // can never create or edit them — only the offline admin CLI can, with the admin's own
       // AWS credentials.
       props.adminConfigTable.grantReadData(fn);
     }
+
+    // disconnect.ts (see its doc comment) only ever looks up and deletes the two Connection
+    // items for the connection that just dropped — it never touches a Session, User, Ticket,
+    // Round, or the Admin config table at all, and never broadcasts. Scoping its grant to
+    // exactly Get/Delete (no Put/Query/Scan, no adminConfigTable grant) means a bug in this
+    // handler can't accidentally write or read anything else in either table.
+    props.dataTable.grant(disconnectFn, 'dynamodb:GetItem', 'dynamodb:DeleteItem');
 
     const api = new apigwv2.CfnApi(this, 'WebSocketApi', {
       name: 'PlanningPokerWebSocketApi',
@@ -59,7 +70,9 @@ export class ApiStack extends Stack {
     });
 
     const apiExecutionArnPrefix = `arn:aws:execute-api:${this.region}:${this.account}:${api.ref}`;
-    for (const fn of handlerFunctions) {
+    // Only connect/default ever call the Management API (to broadcast/send state); disconnect
+    // never does (see its doc comment), so it gets no `ManageConnections` grant at all.
+    for (const fn of [connectFn, defaultFn]) {
       fn.addToRolePolicy(
         new PolicyStatement({
           actions: ['execute-api:ManageConnections'],
