@@ -8,3 +8,6 @@ coverage/
 .env.*
 !.env.example
 .DS_Store
+# Local-only runtime config for `npm run dev -w frontend` (see README.md) — points at whichever
+# deployed WebSocket API a developer is using; the real one is baked into the CDK-deployed build.
+frontend/public/config.json

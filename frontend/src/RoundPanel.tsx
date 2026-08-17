@@ -119,19 +119,14 @@ export function RoundPanel({
                 const revealed = currentRound.phase === 'closed' && selection?.description != null;
                 return (
                   <div key={u.userId} className={PARTICIPANT_ROW}>
-                    {u.userId === facilitatorId && (
+                    {u.userId === facilitatorId ? (
                       <Star className="size-3.5 shrink-0 fill-primary text-primary" />
+                    ) : (
+                      <Star className="size-3.5 shrink-0 fill-transparent text-transparent" />
                     )}
-                    <span>
-                      {u.displayName || '(no name yet)'}
-                      {u.userId === myUserId && (
-                        <span className="text-muted-foreground"> (you)</span>
-                      )}
-                    </span>
+                    <span>{u.displayName || '(no name yet)'}</span>
                     {revealed ? (
-                      <Badge variant="secondary">
-                        {selection.description} ({selection.value})
-                      </Badge>
+                      <Badge variant="secondary">{selection.value}</Badge>
                     ) : selection?.hasPosted ? (
                       <Check
                         role="img"
@@ -156,8 +151,10 @@ export function RoundPanel({
                 <div className="space-y-1.5">
                   {spectators.map((u) => (
                     <div key={u.userId} className={cn(PARTICIPANT_ROW, 'text-muted-foreground')}>
-                      {u.userId === facilitatorId && (
+                      {u.userId === facilitatorId ? (
                         <Star className="size-3.5 shrink-0 fill-primary text-primary" />
+                      ) : (
+                        <Star className="size-3.5 shrink-0 fill-transparent text-transparent" />
                       )}
                       <span>
                         {u.displayName || '(no name yet)'}
@@ -223,9 +220,13 @@ export function RoundPanel({
               currentRound.results && (
                 <div className="rounded-lg bg-muted p-3 text-sm">
                   <p>
-                    Mean <strong>{currentRound.results.mean}</strong> · Median{' '}
-                    <strong>{currentRound.results.median}</strong> · Mode{' '}
-                    <strong>{currentRound.results.modes.join(', ') || '—'}</strong>
+                    Mean <strong>{(currentRound.results.mean || 0).toFixed(2)}</strong>
+                  </p>
+                  <p>
+                    Median <strong>{currentRound.results.median}</strong>
+                  </p>
+                  <p>
+                    Mode <strong>{currentRound.results.modes.join(', ') || '—'}</strong>
                   </p>
                   <p className="text-muted-foreground">{currentRound.results.postedCount} posted</p>
                 </div>
