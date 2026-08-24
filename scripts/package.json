@@ -11,7 +11,7 @@
     "cli": "tsx src/cli.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-dynamodb": "3.1111.0",
+    "@aws-sdk/client-dynamodb": "3.1115.0",
     "@aws-sdk/lib-dynamodb": "3.1111.0",
     "@planning-poker/shared-types": "0.1.0"
   },
